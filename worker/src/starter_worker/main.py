@@ -12,7 +12,7 @@ from uuid import uuid4
 from .config import load_config
 from .contracts import NotificationDeliveryPayload, TeamsMessageDeliveryPayload
 from .db import BackgroundJob, JobStore
-from .graph_mail import get_graph_mail_message, list_graph_mail_messages, send_graph_mail
+from .graph_mail import GraphMailError, get_graph_mail_message, list_graph_mail_messages, send_graph_mail
 from .graph_teams import iter_teams_channel_pages, send_teams_channel_message
 from .logging import create_worker_logger, sanitize_log_meta
 
@@ -456,7 +456,8 @@ def _maintain_claim(store: JobStore, job: BackgroundJob, stopped: Event, interva
 def _execute_claimed_job(store: JobStore, job: BackgroundJob) -> dict[str, object]:
     notification_id = str(job.payload.get("notificationId") or "").strip()
     if job.job_type == "notification_delivery" and notification_id:
-        store.mark_notification_processing(notification_id, job.attempt_count)
+        if not store.begin_notification_attempt(job, notification_id):
+            return {"skipped": True}
     teams_outbound_id = str(job.payload.get("teamsOutboundMessageId") or "").strip()
     if job.job_type == "teams_message_delivery" and teams_outbound_id:
         store.mark_teams_outbound_processing(teams_outbound_id, job.attempt_count)
@@ -483,6 +484,8 @@ def main() -> None:
     _log_worker_started(config)
 
     next_teams_poll_at = 0.0
+    next_mail_poll_check = 0.0
+    next_mail_send_at = 0.0
     while True:
         recovered_count = store.requeue_stale_jobs()
         if recovered_count:
@@ -496,9 +499,14 @@ def main() -> None:
                 if created_poll_job:
                     _log_teams_poll_scheduled()
 
-        job = store.claim_next_job()
+        if config.mail_poll_interval_seconds > 0 and time.monotonic() >= next_mail_poll_check:
+            if store.create_mail_poll_job_if_due():
+                worker_logger.info("mail.poll_scheduled")
+            next_mail_poll_check = time.monotonic() + min(config.mail_poll_interval_seconds, config.poll_interval_seconds)
+
+        job = store.claim_next_job(allow_mail=time.monotonic() >= next_mail_send_at)
         if job is None:
-            time.sleep(config.poll_interval_seconds)
+            time.sleep(min(config.mail_poll_interval_seconds or config.poll_interval_seconds, config.poll_interval_seconds))
             continue
 
         _log_job_claimed(job)
@@ -513,10 +521,21 @@ def main() -> None:
             result = _execute_claimed_job(store, job)
             if store.complete_job(job, result):
                 _log_job_completed(job, result)
+        except GraphMailError as error:
+            outbound = job.job_type == "notification_delivery"
+            store.fail_job(
+                job, str(error), retry_after=error.retry_after,
+                mailbox_auth_failed=error.authentication_failed,
+            )
+            if outbound:
+                next_mail_send_at = time.monotonic() + error.retry_after
+            _log_job_failed(job, error)
         except Exception as error:  # noqa: BLE001
             store.fail_job(job, str(error))
             _log_job_failed(job, error)
         finally:
+            if job.job_type == "notification_delivery":
+                next_mail_send_at = max(next_mail_send_at, time.monotonic() + 1)
             stopped.set()
             heartbeat.join(timeout=5)
 

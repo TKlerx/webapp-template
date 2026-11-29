@@ -309,6 +309,15 @@
     "allUsers": "All users"
   },
   "notifications": {
+    "recipients": "Destinatarios",
+    "affectedUser": "Usuario afectado",
+    "actingAdministrator": "Administrador que realizó el cambio",
+    "recipientRulesSaved": "Reglas de destinatarios guardadas",
+    "scopedLogDescription": "Consulta el historial de notificaciones de tu ámbito.",
+    "lookupId": "ID de notificación",
+    "findNotification": "Buscar notificación",
+    "clearLookup": "Borrar búsqueda",
+    "mailboxAuthenticationFailed": "Falló la autenticación del buzón. Comprueba las credenciales de Microsoft Graph y los permisos del buzón del trabajador.",
     "pageSummary": "Recuentos por estado de esta página",
     "paginationLabel": "Páginas del registro de notificaciones",
     "previousPage": "Anterior",

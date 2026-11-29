@@ -112,6 +112,13 @@ export function findUserByEmail(email: string) {
   >("findUserByEmail", { email });
 }
 
+export function findUserCreatedNotificationEvents(email: string) {
+  return runDbWorker<string, string[]>(
+    "findUserCreatedNotificationEvents",
+    email,
+  );
+}
+
 export function updateUserStatus(email: string, status: UserStatus) {
   return runDbWorker<{ email: string; status: UserStatus }, null>(
     "updateUserStatus",
@@ -181,6 +188,7 @@ export function seedNotificationFixture(input: {
   eventType: NotificationEventType;
   actorEmail?: string;
   affectedUserEmail?: string;
+  scopeIds?: string[];
   recipientEmail: string;
   recipientUserEmail?: string;
   locale?: string;

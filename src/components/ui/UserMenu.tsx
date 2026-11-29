@@ -91,6 +91,11 @@ export function UserMenu({
     { href: "/docs/api", label: t("apiDocs"), icon: BookOpen },
   ];
 
+  const notificationsLink = {
+    href: "/admin/notifications",
+    label: t("notifications"),
+    icon: Bell,
+  };
   const adminLinks =
     user.role === Role.PLATFORM_ADMIN
       ? [
@@ -102,11 +107,7 @@ export function UserMenu({
             icon: Activity,
           },
           { href: "/admin/ops", label: t("opsHealth"), icon: HeartPulse },
-          {
-            href: "/admin/notifications",
-            label: t("notifications"),
-            icon: Bell,
-          },
+          notificationsLink,
           {
             href: "/admin/integrations/teams",
             label: t("teamsIntegrations"),
@@ -114,7 +115,9 @@ export function UserMenu({
           },
           { href: "/admin/tokens", label: t("adminTokens"), icon: ShieldCheck },
         ]
-      : [];
+      : user.role === Role.SCOPE_ADMIN
+        ? [notificationsLink]
+        : [];
 
   const dropdownClassName =
     "max-w-[calc(100vw-2rem)] border-border bg-popover text-popover-foreground shadow-lg";

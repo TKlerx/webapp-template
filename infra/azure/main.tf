@@ -126,6 +126,7 @@ module "runtime" {
   enable_teams                        = var.enable_teams
   enable_microsoft_sso                = var.enable_microsoft_sso
   teams_poll_interval_seconds         = var.teams_poll_interval_seconds
+  mail_poll_interval_seconds          = var.mail_poll_interval_seconds
   admin_database_url_secret_id        = module.secrets.admin_database_url_secret_id
   app_database_url_secret_id          = module.secrets.app_database_url_secret_id
   worker_database_url_secret_id       = module.secrets.worker_database_url_secret_id

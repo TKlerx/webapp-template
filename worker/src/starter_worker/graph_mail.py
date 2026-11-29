@@ -14,6 +14,18 @@ GRAPH_BASE_URL = "https://graph.microsoft.com/v1.0"
 GRAPH_SCOPE = "https://graph.microsoft.com/.default"
 
 _TOKEN_CACHE: dict[str, Any] = {}
+MAIL_AUTHENTICATION_ERROR = "Mailbox authentication failed."
+
+
+class GraphMailError(RuntimeError):
+    def __init__(self, prefix: str, code: int, retry_after: str | None, *, token: bool = False) -> None:
+        self.authentication_failed = code in {401, 403} or (token and code == 400)
+        # Graph provides Retry-After in seconds. Reject malformed or unrepresentable values.
+        self.retry_after = (
+            int(retry_after) if retry_after and retry_after.isascii()
+            and retry_after.isdecimal() and len(retry_after) <= 8 else 0
+        )
+        super().__init__(MAIL_AUTHENTICATION_ERROR if self.authentication_failed else f"{prefix}: HTTP {code}")
 
 
 def send_graph_mail(payload: dict[str, Any]) -> str:
@@ -188,7 +200,8 @@ def _get_access_token(client_id: str, client_secret: str, tenant_id: str) -> str
         with urllib.request.urlopen(token_request, timeout=30) as response:  # noqa: S310 - Fixed Microsoft HTTPS origin.  # nosec B310
             payload = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
-        raise RuntimeError(f"Graph token request failed: HTTP {error.code}") from error
+        retry_after = error.headers.get("Retry-After") if error.headers else None
+        raise GraphMailError("Graph token request failed", error.code, retry_after, token=True) from error
     except urllib.error.URLError as error:
         raise RuntimeError(f"Graph token request failed: {error.reason}") from error
 
@@ -233,6 +246,9 @@ def _graph_request(
             body = response.read().decode("utf-8")
             return json.loads(body) if body else {}
     except urllib.error.HTTPError as error:
-        raise RuntimeError(f"{error_prefix}: HTTP {error.code}") from error
+        if error.code == 401:
+            _TOKEN_CACHE.clear()
+        retry_after = error.headers.get("Retry-After") if error.headers else None
+        raise GraphMailError(error_prefix, error.code, retry_after) from error
     except urllib.error.URLError as error:
         raise RuntimeError(f"{error_prefix}: {error.reason}") from error

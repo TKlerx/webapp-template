@@ -9,9 +9,14 @@ import {
   appendNotificationReferenceHtml,
   appendNotificationReferenceText,
 } from "@/services/notifications/inbound";
-import { getNotificationTypeConfiguration } from "@/services/notifications/admin";
-import { safeQueueTeamsMessages } from "@/services/teams/service";
 import {
+  getNotificationTypeConfiguration,
+  type RecipientRules,
+} from "@/services/notifications/admin";
+import { safeQueueTeamsMessages } from "@/services/teams/service";
+import type { Prisma } from "../../../generated/prisma/client";
+import {
+  AuditAction,
   NotificationEventType,
   Role,
   UserStatus,
@@ -30,7 +35,7 @@ type NotificationUser = {
 };
 
 type QueueNotificationContext = {
-  actorId: string;
+  actorId: string | null;
   eventType: NotificationEventType;
   affectedUserId?: string;
   payload: Record<string, unknown>;
@@ -41,6 +46,9 @@ type QueueNotificationContext = {
   nextRole?: Role;
   previousStatus?: UserStatus;
   nextStatus?: UserStatus;
+  scopeIds?: string[];
+  deliveryGroupId?: string;
+  scopeChange?: { name: string; assigned: boolean };
 };
 
 type NotificationRecipient = {
@@ -61,7 +69,7 @@ type NotificationJobPayload = {
 };
 
 export async function safeQueueUserCreatedNotifications(input: {
-  actorId: string;
+  actorId: string | null;
   user: NotificationUser;
 }) {
   try {
@@ -81,6 +89,7 @@ export async function safeQueueRoleChangedNotifications(input: {
   user: NotificationUser;
   previousRole: Role;
   nextRole: Role;
+  deliveryGroupId?: string;
 }) {
   try {
     await queueRoleChangedNotifications(input);
@@ -101,6 +110,7 @@ export async function safeQueueUserStatusChangedNotifications(input: {
   user: NotificationUser;
   previousStatus: UserStatus;
   nextStatus: UserStatus;
+  deliveryGroupId?: string;
 }) {
   try {
     await queueUserStatusChangedNotifications(input);
@@ -117,13 +127,14 @@ export async function safeQueueUserStatusChangedNotifications(input: {
 }
 
 export async function queueUserCreatedNotifications(input: {
-  actorId: string;
+  actorId: string | null;
   user: NotificationUser;
 }) {
-  const recipients = await buildRecipients(input.actorId, input.user);
   await queueNotifications({
     actorId: input.actorId,
     eventType: NotificationEventType.USER_CREATED,
+    deliveryGroupId:
+      input.actorId === null ? `sso-user-created:${input.user.id}` : undefined,
     affectedUserId: input.user.id,
     payload: {
       userId: input.user.id,
@@ -131,7 +142,6 @@ export async function queueUserCreatedNotifications(input: {
       role: input.user.role,
       status: input.user.status,
     },
-    recipients,
     templateKind: "USER_CREATED",
     user: input.user,
   });
@@ -142,11 +152,12 @@ export async function queueRoleChangedNotifications(input: {
   user: NotificationUser;
   previousRole: Role;
   nextRole: Role;
+  deliveryGroupId?: string;
 }) {
-  const recipients = await buildRecipients(input.actorId, input.user);
   await queueNotifications({
     actorId: input.actorId,
     eventType: NotificationEventType.ROLE_CHANGED,
+    deliveryGroupId: input.deliveryGroupId,
     affectedUserId: input.user.id,
     payload: {
       userId: input.user.id,
@@ -154,7 +165,6 @@ export async function queueRoleChangedNotifications(input: {
       previousRole: input.previousRole,
       nextRole: input.nextRole,
     },
-    recipients,
     templateKind: "ROLE_CHANGED",
     user: input.user,
     previousRole: input.previousRole,
@@ -167,11 +177,12 @@ export async function queueUserStatusChangedNotifications(input: {
   user: NotificationUser;
   previousStatus: UserStatus;
   nextStatus: UserStatus;
+  deliveryGroupId?: string;
 }) {
-  const recipients = await buildRecipients(input.actorId, input.user);
   await queueNotifications({
     actorId: input.actorId,
     eventType: NotificationEventType.USER_STATUS_CHANGED,
+    deliveryGroupId: input.deliveryGroupId,
     affectedUserId: input.user.id,
     payload: {
       userId: input.user.id,
@@ -179,7 +190,6 @@ export async function queueUserStatusChangedNotifications(input: {
       previousStatus: input.previousStatus,
       nextStatus: input.nextStatus,
     },
-    recipients,
     templateKind: "USER_STATUS_CHANGED",
     user: input.user,
     previousStatus: input.previousStatus,
@@ -187,12 +197,20 @@ export async function queueUserStatusChangedNotifications(input: {
   });
 }
 
-async function queueNotifications(input: QueueNotificationContext) {
+async function queueNotifications(
+  input: Omit<QueueNotificationContext, "recipients">,
+) {
   const config = await getNotificationTypeConfiguration(input.eventType);
+  const recipients = config.enabled
+    ? await buildRecipients(input.actorId, input.user, config)
+    : [];
   const eventId =
-    config.enabled && input.recipients.length > 0
-      ? await queueEmailNotifications(input)
+    recipients.length > 0
+      ? await prisma.$transaction((tx) =>
+          queueEmailNotifications(tx, { ...input, recipients }),
+        )
       : undefined;
+  if (eventId === null) return;
   await safeQueueTeamsMessages({
     actorId: input.actorId,
     eventType: input.eventType,
@@ -201,86 +219,171 @@ async function queueNotifications(input: QueueNotificationContext) {
   });
 }
 
-async function queueEmailNotifications(input: QueueNotificationContext) {
+export async function setNotificationScopeAssignment(input: {
+  actorId: string;
+  userId: string;
+  scopeId: string;
+  assigned: boolean;
+}) {
   return prisma.$transaction(async (tx) => {
-    const event = await tx.notificationEvent.create({
+    const { actorId, userId, scopeId, assigned } = input;
+    const user = await tx.user.findUnique({ where: { id: userId } });
+    const scope = await tx.scope.findUnique({ where: { id: scopeId } });
+    if (!user || !scope) return null;
+
+    const assignment = { userId, scopeId };
+    const { count } = assigned
+      ? await tx.userScopeAssignment.createMany({
+          data: assignment,
+          skipDuplicates: true,
+        })
+      : await tx.userScopeAssignment.deleteMany({ where: assignment });
+    if (!count) return { changed: false };
+
+    const details = JSON.stringify({ assigned });
+    await tx.auditEntry.create({
       data: {
-        eventType: input.eventType,
-        actorId: input.actorId,
-        affectedUserId: input.affectedUserId ?? null,
-        payload: JSON.stringify(input.payload),
+        action: AuditAction.SCOPE_ASSIGNMENT_CHANGED,
+        entityType: "User",
+        entityId: userId,
+        actorId,
+        scopeId,
+        details,
       },
     });
-
-    for (const recipient of input.recipients) {
-      const rendered = renderNotificationTemplate({
-        audience: recipient.audience,
-        kind: input.templateKind,
-        locale: recipient.locale,
-        userName: input.user.name,
-        userEmail: input.user.email,
-        role: input.user.role,
-        previousRole: input.previousRole,
-        nextRole: input.nextRole,
-        previousStatus: input.previousStatus,
-        nextStatus: input.nextStatus,
-      });
-
-      const notification = await tx.notification.create({
-        data: {
-          eventId: event.id,
-          recipientEmail: recipient.email,
-          recipientUserId: recipient.userId ?? null,
-          locale: normalizeLocale(recipient.locale),
-          subject: rendered.subject,
-          bodyText: rendered.bodyText,
-          bodyHtml: rendered.bodyHtml,
-        },
-      });
-
-      const bodyText = appendNotificationReferenceText(
-        rendered.bodyText,
-        notification.id,
-      );
-      const bodyHtml = appendNotificationReferenceHtml(
-        rendered.bodyHtml,
-        notification.id,
-      );
-
-      await tx.notification.update({
-        where: { id: notification.id },
-        data: {
-          bodyText,
-          bodyHtml,
-        },
-      });
-
-      const jobPayload: NotificationJobPayload = {
-        notificationId: notification.id,
-        recipientEmail: recipient.email,
-        recipientName: recipient.name,
-        subject: rendered.subject,
-        bodyText,
-        bodyHtml,
-      };
-
-      await tx.backgroundJob.create({
-        data: {
-          jobType: NOTIFICATION_JOB_TYPE,
-          payload: JSON.stringify(jobPayload),
-          createdByUserId: input.actorId,
-        },
-      });
+    const eventType = NotificationEventType.SCOPE_ASSIGNMENT_CHANGED;
+    const config = await getNotificationTypeConfiguration(eventType, tx);
+    if (config.enabled) {
+      const recipients = await buildRecipients(actorId, user, config, tx);
+      if (recipients.length > 0) {
+        await queueEmailNotifications(tx, {
+          actorId,
+          eventType,
+          affectedUserId: userId,
+          payload: { userId, scopeId, assigned },
+          recipients,
+          templateKind: eventType,
+          user,
+          scopeIds: [scopeId],
+          scopeChange: { name: scope.name, assigned },
+        });
+      }
     }
-    return event.id;
+    return { changed: true };
   });
 }
 
-async function buildRecipients(actorId: string, user: NotificationUser) {
+async function queueEmailNotifications(
+  tx: Prisma.TransactionClient,
+  input: QueueNotificationContext,
+) {
+  const scopes =
+    input.scopeIds ??
+    (
+      await tx.userScopeAssignment.findMany({
+        where: { userId: input.user.id },
+        select: { scopeId: true },
+      })
+    )?.map(({ scopeId }) => scopeId) ??
+    [];
+  const event = await tx.notificationEvent.create({
+    data: {
+      eventType: input.eventType,
+      actorId: input.actorId,
+      affectedUserId: input.affectedUserId ?? null,
+      scopeIds: scopes,
+      payload: JSON.stringify(input.payload),
+    },
+  });
+
+  let queued = 0;
+  for (const recipient of input.recipients) {
+    const rendered = renderNotificationTemplate({
+      audience: recipient.audience,
+      kind: input.templateKind,
+      locale: recipient.locale,
+      userName: input.user.name,
+      userEmail: input.user.email,
+      role: input.user.role,
+      status: input.user.status,
+      previousRole: input.previousRole,
+      nextRole: input.nextRole,
+      previousStatus: input.previousStatus,
+      nextStatus: input.nextStatus,
+      scopeChange: input.scopeChange,
+    });
+
+    const data = {
+      eventId: event.id,
+      recipientEmail: recipient.email,
+      recipientUserId: recipient.userId ?? null,
+      locale: normalizeLocale(recipient.locale),
+      subject: rendered.subject,
+      bodyText: rendered.bodyText,
+      bodyHtml: rendered.bodyHtml,
+    };
+    const notification = input.deliveryGroupId
+      ? (
+          await tx.notification.createManyAndReturn({
+            data: { ...data, deliveryGroupId: input.deliveryGroupId },
+            skipDuplicates: true,
+          })
+        )[0]
+      : await tx.notification.create({ data });
+    if (!notification) continue;
+    queued++;
+
+    const bodyText = appendNotificationReferenceText(
+      rendered.bodyText,
+      notification.id,
+    );
+    const bodyHtml = appendNotificationReferenceHtml(
+      rendered.bodyHtml,
+      notification.id,
+    );
+
+    await tx.notification.update({
+      where: { id: notification.id },
+      data: {
+        bodyText,
+        bodyHtml,
+      },
+    });
+
+    const jobPayload: NotificationJobPayload = {
+      notificationId: notification.id,
+      recipientEmail: recipient.email,
+      recipientName: recipient.name,
+      subject: rendered.subject,
+      bodyText,
+      bodyHtml,
+    };
+
+    await tx.backgroundJob.create({
+      data: {
+        jobType: NOTIFICATION_JOB_TYPE,
+        payload: JSON.stringify(jobPayload),
+        createdByUserId: input.actorId,
+      },
+    });
+  }
+  if (!queued) {
+    await tx.notificationEvent.delete({ where: { id: event.id } });
+    return null;
+  }
+  return event.id;
+}
+
+async function buildRecipients(
+  actorId: string | null,
+  user: NotificationUser,
+  rules: RecipientRules,
+  db: Pick<Prisma.TransactionClient, "user"> = prisma,
+) {
   const recipients: NotificationRecipient[] = [];
 
   const userEmail = normalizeEmail(user.email);
-  if (userEmail) {
+  if (rules.notifyAffectedUser && userEmail) {
     recipients.push({
       audience: "affected_user",
       email: userEmail,
@@ -288,18 +391,31 @@ async function buildRecipients(actorId: string, user: NotificationUser) {
       locale: user.locale,
       userId: user.id,
     });
+  } else if (rules.notifyAffectedUser) {
+    notificationLogger.warn("notifications.recipient_missing_address", {
+      affectedUserId: user.id,
+    });
   }
 
-  const adminUsers = await prisma.user.findMany({
-    where: {
-      role: Role.PLATFORM_ADMIN,
-      status: UserStatus.ACTIVE,
-    },
-    orderBy: { createdAt: "asc" },
-  });
+  const actor =
+    rules.notifyActingAdmin && actorId
+      ? await db.user.findUnique({ where: { id: actorId } })
+      : null;
+  const roleUsers = rules.recipientRoles.length
+    ? await db.user.findMany({
+        where: {
+          role:
+            rules.recipientRoles.length === 1
+              ? rules.recipientRoles[0]
+              : { in: rules.recipientRoles },
+          status: UserStatus.ACTIVE,
+        },
+        orderBy: { createdAt: "asc" },
+      })
+    : [];
 
-  for (const admin of adminUsers) {
-    if (admin.id === actorId) {
+  for (const admin of actor ? [actor, ...roleUsers] : roleUsers) {
+    if (admin.id === actorId && !rules.notifyActingAdmin) {
       continue;
     }
 

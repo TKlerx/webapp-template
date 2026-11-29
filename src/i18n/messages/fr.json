@@ -309,6 +309,15 @@
     "allUsers": "All users"
   },
   "notifications": {
+    "recipients": "Destinataires",
+    "affectedUser": "Utilisateur concerné",
+    "actingAdministrator": "Administrateur à l’origine du changement",
+    "recipientRulesSaved": "Règles de destinataires enregistrées",
+    "scopedLogDescription": "Consultez l’historique des notifications de votre périmètre.",
+    "lookupId": "Identifiant de notification",
+    "findNotification": "Rechercher la notification",
+    "clearLookup": "Effacer la recherche",
+    "mailboxAuthenticationFailed": "L’authentification de la boîte aux lettres a échoué. Vérifiez les identifiants Microsoft Graph et les autorisations de boîte aux lettres du worker.",
     "pageSummary": "Nombre de notifications par état sur cette page",
     "paginationLabel": "Pages du journal des notifications",
     "previousPage": "Précédent",

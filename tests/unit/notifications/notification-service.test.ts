@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prismaMock } from "@/lib/__mocks__/db";
+import { renderNotificationTemplate } from "@/lib/mail/templates/notifications";
 import { Role, UserStatus } from "../../../generated/prisma/enums";
 
 vi.mock("@/lib/db", () => ({
@@ -166,5 +167,98 @@ describe("notification service", () => {
     });
     expect(raw).not.toContain("new.user@example.com");
     expect(raw).not.toContain("New User");
+  });
+
+  it("skips a missing address and sends once when the actor also matches a configured role", async () => {
+    prismaMock.notificationTypeConfiguration.findUnique.mockResolvedValue({
+      enabled: true,
+      notifyAffectedUser: true,
+      notifyActingAdmin: true,
+      recipientRoles: [Role.SCOPE_ADMIN],
+    } as never);
+    const actor = {
+      id: "admin-1",
+      email: "admin@example.com",
+      name: "Admin",
+      locale: "en",
+    };
+    prismaMock.user.findUnique.mockResolvedValue(actor as never);
+    prismaMock.user.findMany.mockResolvedValue([actor] as never);
+    prismaMock.notificationEvent.create.mockResolvedValue({
+      id: "event",
+    } as never);
+    prismaMock.notification.create.mockResolvedValue({
+      id: "notification",
+    } as never);
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await queueUserCreatedNotifications({
+        actorId: actor.id,
+        user: {
+          id: "user",
+          email: "",
+          name: "Private name",
+          role: Role.SCOPE_USER,
+          status: UserStatus.ACTIVE,
+        },
+      });
+      expect(prismaMock.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { role: Role.SCOPE_ADMIN, status: UserStatus.ACTIVE },
+        }),
+      );
+      expect(prismaMock.notification.create).toHaveBeenCalledExactlyOnceWith({
+        data: expect.objectContaining({ recipientEmail: actor.email }),
+      });
+      expect(warning).toHaveBeenCalledTimes(1);
+      const payload = String(warning.mock.calls[0][0]);
+      expect(JSON.parse(payload)).toMatchObject({
+        event: "notifications.recipient_missing_address",
+        affectedUserId: "user",
+      });
+      expect(payload).not.toContain("Private name");
+    } finally {
+      warning.mockRestore();
+    }
+  });
+
+  it.each([
+    ["en", "Your account is pending approval", "Scope assignment changed"],
+    ["de", "Ihr Konto wartet auf Freigabe", "Bereichszuordnung geändert"],
+    [
+      "es",
+      "Tu cuenta está pendiente de aprobación",
+      "Asignación de ámbito modificada",
+    ],
+    [
+      "fr",
+      "Votre compte est en attente d’approbation",
+      "Affectation de périmètre modifiée",
+    ],
+    ["pt", "A sua conta aguarda aprovação", "Atribuição de âmbito alterada"],
+  ])("renders new notification templates in %s", (locale, pending, scope) => {
+    const recipient = {
+      audience: "affected_user" as const,
+      userName: "User",
+      userEmail: "user@example.com",
+      locale,
+    };
+    expect(
+      renderNotificationTemplate({
+        ...recipient,
+        kind: "USER_CREATED",
+        status: UserStatus.PENDING_APPROVAL,
+      }).subject,
+    ).toBe(pending);
+    expect(
+      renderNotificationTemplate({
+        ...recipient,
+        kind: "SCOPE_ASSIGNMENT_CHANGED",
+        scopeChange: { name: "Project Alpha", assigned: false },
+      }),
+    ).toMatchObject({
+      subject: scope,
+      bodyText: expect.stringContaining("Project Alpha"),
+    });
   });
 });

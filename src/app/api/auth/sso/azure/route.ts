@@ -12,6 +12,7 @@ import { getAbsoluteAppUrl } from "@/lib/better-auth-route";
 import { hasRealAzureAdConfig } from "@/lib/azure-auth";
 import { hashPassword } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { safeQueueUserCreatedNotifications } from "@/services/notifications/service";
 
 function redirectTo(target: string) {
   return NextResponse.redirect(getAbsoluteAppUrl(target));
@@ -80,6 +81,10 @@ export async function GET(request: Request) {
         locale: "en",
       },
     });
+
+    if (!existingUser) {
+      await safeQueueUserCreatedNotifications({ actorId: null, user });
+    }
 
     await prisma.account.upsert({
       where: {

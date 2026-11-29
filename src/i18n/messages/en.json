@@ -309,6 +309,15 @@
     "allUsers": "All users"
   },
   "notifications": {
+    "recipients": "Recipients",
+    "affectedUser": "Affected user",
+    "actingAdministrator": "Acting administrator",
+    "recipientRulesSaved": "Recipient rules saved",
+    "scopedLogDescription": "Search scoped notification history.",
+    "lookupId": "Notification ID",
+    "findNotification": "Find notification",
+    "clearLookup": "Clear lookup",
+    "mailboxAuthenticationFailed": "Mailbox authentication failed. Check the worker’s Microsoft Graph credentials and mailbox permissions.",
     "pageSummary": "Status counts for this page",
     "paginationLabel": "Notification log pages",
     "previousPage": "Previous",

@@ -2248,3 +2248,11 @@ The locale test waits for the menu to open and close between keyboard inputs. Th
 ## 2026-11-29 — Archive the Mantine specifications
 
 Archived Spec 023, then Spec 024, with specification and changelog scope. Folded equivalent workflow stories and requirements while retaining existing IDs. Recorded the Assistant overlay exception and notification history paging contract with their original sources. Spec 014 remains open.
+
+## 2026-11-29 — Refresh the Spec 014 implementation plan and tasks
+
+Recorded the remaining notification events, delivery reliability, scoped history, recipient rules, and worker scheduling work after reviewing `main` at `44a124d`. Added independent tasks for first-time SSO, exponential retries, delivery attempt records, and log lookup. Preserved the existing completion evidence and kept Spec 014 open pending implementation and validation.
+
+## 2026-11-29 — Implement Spec 014 shared mailbox notifications
+
+Completed the outbound event producers, exponential retries, durable delivery attempts, recipient rules, scoped history, direct lookup, and periodic mailbox polling. Verified the worker on disposable PostgreSQL and exercised SSO, notification settings, and log access in production Chromium. T038 remains open for delivery and intake measurements on an authorized mailbox, with closure tracked by T032.

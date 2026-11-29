@@ -10,7 +10,7 @@ The implemented first slice provides a reusable mail abstraction with a Microsof
 - fetch a message by ID
 - send a message from the shared mailbox
 
-Notification workflows, inbox polling, admin settings, and durable delivery tracking are planned follow-up slices.
+The application also queues notifications for user and scope changes, including first-time SSO account creation. The worker records each delivery attempt and can poll the mailbox automatically when `MAIL_POLL_INTERVAL_SECONDS` is positive.
 
 ## Prerequisites
 
@@ -68,9 +68,9 @@ pnpm exec vitest run tests/unit/mail-provider.test.ts tests/unit/graph-mail.test
 .\validate.ps1 all
 ```
 
-## Next Delivery Steps
+## Acceptance checks
 
-1. Add durable notification models and a delivery service.
-2. Wire one or two high-value events first, such as role changes and user creation.
-3. Add admin visibility only after delivery state exists.
-4. Add worker-based inbound mailbox polling and bounce processing.
+1. Use a disposable PostgreSQL database and a mocked Graph transport for the automated API, browser, and worker suites.
+2. Verify a first-time SSO or scope change queues localized mail. Simulate a transient provider failure and verify exponential scheduling and the attempt history. Simulate revoked credentials and verify the platform-admin alert.
+3. Verify recipient changes as a platform admin. As a scope admin, look up a known older notification by ID and confirm records outside the assigned scope and settings access remain unavailable.
+4. For live acceptance, use an authorized Microsoft 365 test mailbox. Set the polling interval, send a test message, and measure ingestion. Record outbound delivery timing and first- or second-attempt success evidence separately from Graph acceptance.

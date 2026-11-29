@@ -15,6 +15,7 @@ import {
 } from "@/lib/azure-auth";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { prisma } from "@/lib/db";
+import { safeQueueUserCreatedNotifications } from "@/services/notifications/service";
 
 export const BETTER_AUTH_COOKIE_PREFIX = "business-app-starter";
 export const BETTER_AUTH_API_BASE_PATH = `${getConfiguredBasePath()}/api/auth`;
@@ -130,6 +131,22 @@ export const auth = betterAuth({
               email: user.email.toLowerCase(),
             },
           };
+        },
+        async after(user) {
+          if (
+            user.authMethod !== AuthMethod.SSO ||
+            user.status !== UserStatus.PENDING_APPROVAL
+          ) {
+            return;
+          }
+          await safeQueueUserCreatedNotifications({
+            actorId: null,
+            user: {
+              ...user,
+              role: Role.SCOPE_USER,
+              status: UserStatus.PENDING_APPROVAL,
+            },
+          });
         },
       },
     },

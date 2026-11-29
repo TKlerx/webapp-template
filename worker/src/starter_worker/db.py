@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -93,24 +94,32 @@ class JobStore:
                     return False
                 notification_id = job.payload.get("notificationId")
                 if job.job_type == "notification_delivery" and notification_id:
+                    self._finish_notification_attempt(cursor, notification_id, job.attempt_count, "ACCEPTED")
                     cursor.execute(
                         """
                         UPDATE "Notification"
                         SET status = 'SENT', "retryCount" = %s, "lastError" = NULL,
                             "sentAt" = NOW(), "updatedAt" = NOW(),
                             "providerMessageId" = COALESCE(%s, "providerMessageId")
-                        WHERE id = %s AND status <> 'BOUNCED'
+                        WHERE id = %s AND status NOT IN ('SENT', 'BOUNCED')
                         """,
                         (job.attempt_count - 1, result.get("providerMessageId"), notification_id),
                     )
             connection.commit()
             return True
 
-    def mark_notification_processing(self, notification_id: str, attempt_count: int) -> None:
-        retry_count = max(attempt_count - 1, 0)
-
+    def begin_notification_attempt(self, job: BackgroundJob, notification_id: str) -> bool:
         with self._connect() as connection:
             with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT id FROM "BackgroundJob" WHERE id = %s AND status = 'IN_PROGRESS'
+                        AND "workerId" = %s AND "attemptCount" = %s FOR UPDATE
+                    """,
+                    (job.id, self._config.worker_id, job.attempt_count),
+                )
+                if cursor.fetchone() is None:
+                    return False
                 cursor.execute(
                     """
                     UPDATE "Notification"
@@ -119,35 +128,34 @@ class JobStore:
                         "updatedAt" = NOW()
                     WHERE id = %s AND status NOT IN ('SENT', 'BOUNCED')
                     """,
-                    (retry_count, notification_id),
+                    (job.attempt_count - 1, notification_id),
                 )
-            connection.commit()
-
-    def mark_notification_failed(
-        self,
-        notification_id: str,
-        error: str,
-        attempt_count: int,
-        *,
-        will_retry: bool,
-    ) -> None:
-        retry_count = max(attempt_count - 1, 0)
-        status = "RETRYING" if will_retry else "FAILED"
-
-        with self._connect() as connection:
-            with connection.cursor() as cursor:
+                if cursor.rowcount != 1:
+                    return False
                 cursor.execute(
                     """
-                    UPDATE "Notification"
-                    SET status = %s,
-                        "retryCount" = %s,
-                        "lastError" = %s,
-                        "updatedAt" = NOW()
-                    WHERE id = %s
+                    INSERT INTO "NotificationAttempt"
+                        ("notificationId", "attemptNumber", "recipientEmail", "eventType", outcome)
+                    SELECT n.id, %s, n."recipientEmail", e."eventType", 'STARTED'
+                    FROM "Notification" n JOIN "NotificationEvent" e ON e.id = n."eventId"
+                    WHERE n.id = %s
+                    ON CONFLICT ("notificationId", "attemptNumber") DO NOTHING
                     """,
-                    (status, retry_count, error, notification_id),
+                    (job.attempt_count, notification_id),
                 )
-            connection.commit()
+                return cursor.rowcount == 1
+
+    @staticmethod
+    def _finish_notification_attempt(
+        cursor: psycopg.Cursor[Any], notification_id: str, attempt_number: int, outcome: str,
+    ) -> None:
+        cursor.execute(
+            """
+            UPDATE "NotificationAttempt" SET outcome = %s, "finishedAt" = NOW()
+            WHERE "notificationId" = %s AND "attemptNumber" = %s AND outcome = 'STARTED'
+            """,
+            (outcome, notification_id, attempt_number),
+        )
 
     def find_inbound_email(
         self, provider_message_id: str, mailbox: str, internet_message_id: str | None,
@@ -390,40 +398,40 @@ class JobStore:
             return list(rows)
 
     def create_teams_intake_poll_job_if_missing(self) -> bool:
+        return self._create_poll_job_if_due("teams_intake_poll", 1, 0)
 
+    def create_mail_poll_job_if_due(self) -> bool:
+        interval = self._config.mail_poll_interval_seconds
+        return interval > 0 and self._create_poll_job_if_due("inbound_mail_poll", 2, interval)
+
+    def _create_poll_job_if_due(self, job_type: str, lock_slot: int, interval: float) -> bool:
         with self._connect() as connection:
             with connection.cursor() as cursor:
-                cursor.execute("SELECT pg_advisory_xact_lock(665780422, 1)")
-                cursor.execute(
-                    """
-                    SELECT 1 FROM "BackgroundJob"
-                    WHERE "jobType" = 'teams_intake_poll'
-                      AND status IN ('PENDING', 'IN_PROGRESS')
-                    LIMIT 1
-                    """
-                )
-                if cursor.fetchone():
-                    connection.commit()
-                    return False
-
+                cursor.execute("SELECT pg_advisory_xact_lock(665780422, %s)", (lock_slot,))
                 cursor.execute(
                     """
                     INSERT INTO "BackgroundJob" (
                         id, "jobType", status, payload, "attemptCount", "availableAt", "createdAt", "updatedAt"
-                    ) VALUES (
+                    )
+                    SELECT
                         md5(random()::text || clock_timestamp()::text),
-                        'teams_intake_poll',
-                        'PENDING',
+                        %s,
+                        'PENDING'::"BackgroundJobStatus",
                         '{}',
                         0,
                         NOW(),
                         NOW(),
                         NOW()
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM "BackgroundJob" WHERE "jobType" = %s AND (
+                            status IN ('PENDING', 'IN_PROGRESS')
+                            OR (%s > 0 AND "createdAt" > NOW() - %s * INTERVAL '1 second')
+                        )
                     )
-                    """
+                    """,
+                    (job_type, job_type, interval, interval),
                 )
-            connection.commit()
-            return True
+                return cursor.rowcount == 1
 
     def get_teams_integration_flags(self) -> dict[str, bool]:
 
@@ -446,7 +454,7 @@ class JobStore:
                 "intakeEnabled": bool(row["intakeEnabled"]),
             }
 
-    def claim_next_job(self) -> BackgroundJob | None:
+    def claim_next_job(self, *, allow_mail: bool = True) -> BackgroundJob | None:
         with self._connect(row_factory=dict_row) as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
@@ -456,6 +464,7 @@ class JobStore:
                         FROM "BackgroundJob"
                         WHERE status = 'PENDING'
                           AND "availableAt" <= NOW()
+                          AND ("jobType" <> 'notification_delivery' OR (%s AND "attemptCount" < %s))
                         ORDER BY "createdAt" ASC
                         FOR UPDATE SKIP LOCKED
                         LIMIT 1
@@ -471,7 +480,7 @@ class JobStore:
                     WHERE job.id = next_job.id
                     RETURNING job.id, job."jobType", job.payload, job."attemptCount"
                     """,
-                    (self._config.worker_id,),
+                    (allow_mail, self._config.max_attempts_for("notification_delivery"), self._config.worker_id),
                 )
                 row = cursor.fetchone()
             connection.commit()
@@ -494,11 +503,14 @@ class JobStore:
                     WITH stale AS (
                         SELECT id, "attemptCount" >= CASE
                             WHEN "jobType" = 'teams_message_delivery' THEN %s
+                            WHEN "jobType" = 'notification_delivery' THEN %s
                             ELSE %s
                         END AS exhausted
                         FROM "BackgroundJob"
                         WHERE status = 'IN_PROGRESS'
                           AND "lockedAt" <= NOW() - (%s * INTERVAL '1 second')
+                           OR (status = 'PENDING' AND "jobType" = 'notification_delivery'
+                               AND "attemptCount" >= %s)
                         FOR UPDATE SKIP LOCKED
                     )
                     UPDATE "BackgroundJob" job
@@ -508,7 +520,12 @@ class JobStore:
                             WHEN error IS NULL OR error = '' THEN 'Worker lock expired; job requeued.'
                             ELSE error || E'\nWorker lock expired; job requeued.'
                         END,
-                        "availableAt" = NOW(),
+                        "availableAt" = CASE
+                            WHEN job."jobType" = 'notification_delivery' AND NOT stale.exhausted
+                            THEN NOW() + %s * power(2, GREATEST(job."attemptCount" - 1, 0))
+                                 * INTERVAL '1 second'
+                            ELSE NOW()
+                        END,
                         "lockedAt" = NULL,
                         "workerId" = NULL,
                         "finishedAt" = CASE WHEN stale.exhausted THEN NOW() ELSE NULL END,
@@ -519,22 +536,32 @@ class JobStore:
                     """,
                     (
                         self._config.max_attempts_for("teams_message_delivery"),
+                        self._config.max_attempts_for("notification_delivery"),
                         self._config.max_attempts,
                         self._config.stale_lock_seconds,
+                        self._config.max_attempts_for("notification_delivery"),
+                        self._config.retry_backoff_seconds,
                     ),
                 )
                 recovered = cursor.fetchall()
                 for row in recovered:
-                    if row["exhausted"]:
+                    payload = _parse_payload(row["payload"])
+                    notification_id = payload.get("notificationId")
+                    is_mail = row["jobType"] == "notification_delivery"
+                    if is_mail and isinstance(notification_id, str) and notification_id:
+                        self._finish_notification_attempt(cursor, notification_id, row["attemptCount"], "INTERRUPTED")
+                    if row["exhausted"] or is_mail:
                         self._update_delivery_failure(
-                            cursor, row["jobType"], _parse_payload(row["payload"]),
-                            row["attemptCount"], "Worker lock expired; retry limit reached.",
-                            should_retry=False,
+                            cursor, row["jobType"], payload, row["attemptCount"],
+                            "Worker lock expired; retry limit reached." if row["exhausted"] else "Worker lock expired.",
+                            should_retry=not row["exhausted"],
                         )
             connection.commit()
             return len(recovered)
 
-    def fail_job(self, job: BackgroundJob, error: str) -> bool:
+    def fail_job(
+        self, job: BackgroundJob, error: str, *, retry_after: float = 0, mailbox_auth_failed: bool = False,
+    ) -> bool:
         with self._connect() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
@@ -552,7 +579,7 @@ class JobStore:
 
                 attempt_count = job.attempt_count
                 job_type = job.job_type
-                should_retry = attempt_count < self._config.max_attempts_for(job_type)
+                should_retry = not mailbox_auth_failed and attempt_count < self._config.max_attempts_for(job_type)
                 if should_retry:
                     cursor.execute(
                         """
@@ -568,7 +595,7 @@ class JobStore:
                         (
                             error,
                             datetime.now(timezone.utc)
-                            + timedelta(seconds=self._retry_delay_seconds(attempt_count, job_type)),
+                            + timedelta(seconds=max(retry_after, self._retry_delay_seconds(attempt_count, job_type))),
                             job.id,
                         ),
                     )
@@ -589,8 +616,34 @@ class JobStore:
                     cursor, job_type, job.payload, attempt_count, error,
                     should_retry=should_retry,
                 )
+                notification_id = job.payload.get("notificationId")
+                if job_type == "notification_delivery" and isinstance(notification_id, str) and notification_id:
+                    outcome = "RETRYING" if should_retry else "FAILED"
+                    self._finish_notification_attempt(cursor, notification_id, attempt_count, outcome)
+                if mailbox_auth_failed:
+                    self._fail_pending_notification_jobs(cursor, error)
             connection.commit()
             return True
+
+    def _fail_pending_notification_jobs(self, cursor: psycopg.Cursor[Any], error: str) -> None:
+        cursor.execute(
+            """
+            WITH pending AS (
+                SELECT id FROM "BackgroundJob"
+                WHERE status = 'PENDING' AND "jobType" = 'notification_delivery'
+                FOR UPDATE SKIP LOCKED
+            )
+            UPDATE "BackgroundJob" job
+            SET status = 'FAILED', error = %s, "finishedAt" = NOW(), "updatedAt" = NOW()
+            FROM pending WHERE job.id = pending.id
+            RETURNING job.payload, job."attemptCount"
+            """,
+            (error,),
+        )
+        for payload, attempt_count in cursor.fetchall():
+            self._update_delivery_failure(
+                cursor, "notification_delivery", _parse_payload(payload), attempt_count, error, should_retry=False,
+            )
 
     @staticmethod
     def _update_delivery_failure(
@@ -611,7 +664,7 @@ class JobStore:
                     "lastError" = %s, "updatedAt" = NOW()
                 WHERE id = %s AND status NOT IN ('SENT', 'BOUNCED')
                 """,
-                (status, attempt_count - 1, error, notification_id),
+                (status, max(attempt_count - 1, 0), error, notification_id),
             )
         outbound_id = payload.get("teamsOutboundMessageId")
         if job_type == "teams_message_delivery" and isinstance(outbound_id, str) and outbound_id:
@@ -625,6 +678,8 @@ class JobStore:
             )
 
     def _retry_delay_seconds(self, attempt_count: int, job_type: str = "") -> float:
+        if job_type == "notification_delivery":
+            return math.ldexp(self._config.retry_backoff_seconds, max(attempt_count - 1, 0))
         multiplier = 1 if job_type == "teams_message_delivery" else max(attempt_count, 1)
         return max(self._config.retry_backoff_seconds, 0) * multiplier
 

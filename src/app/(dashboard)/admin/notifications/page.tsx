@@ -1,8 +1,12 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { Alert } from "@mantine/core";
 import { NotificationAdminPanel } from "@/components/notifications/NotificationAdminPanel";
 import { requireSession } from "@/lib/auth";
+import { getUserScopeIds } from "@/lib/rbac";
 import {
+  getSupportedNotificationEventTypes,
+  hasMailboxAuthenticationFailure,
   listNotificationLogPage,
   listNotificationTypeConfigurations,
 } from "@/services/notifications/admin";
@@ -13,13 +17,17 @@ export default async function AdminNotificationsPage() {
   const user = await requireSession();
   const t = await getTranslations("notifications");
 
-  if (user.role !== Role.PLATFORM_ADMIN) {
+  const canManage = user.role === Role.PLATFORM_ADMIN;
+  if (!canManage && user.role !== Role.SCOPE_ADMIN) {
     redirect("/dashboard");
   }
 
-  const [configs, logPage] = await Promise.all([
-    listNotificationTypeConfigurations(),
-    listNotificationLogPage(1),
+  const [configs, logPage, mailboxAuthenticationFailed] = await Promise.all([
+    canManage ? listNotificationTypeConfigurations() : [],
+    listNotificationLogPage(1, {
+      scopeIds: canManage ? undefined : await getUserScopeIds(user.id),
+    }),
+    canManage && hasMailboxAuthenticationFailure(),
   ]);
 
   return (
@@ -32,10 +40,19 @@ export default async function AdminNotificationsPage() {
           {t("title")}
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--muted-foreground)] sm:text-base">
-          {t("description")}
+          {t(canManage ? "description" : "scopedLogDescription")}
         </p>
       </div>
-      <NotificationAdminPanel initialConfigs={configs} initialPage={logPage} />
+      {mailboxAuthenticationFailed && (
+        <Alert color="red" role="alert">
+          {t("mailboxAuthenticationFailed")}
+        </Alert>
+      )}
+      <NotificationAdminPanel
+        initialConfigs={configs}
+        initialPage={logPage}
+        eventTypes={getSupportedNotificationEventTypes()}
+      />
     </div>
   );
 }

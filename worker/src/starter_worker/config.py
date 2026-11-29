@@ -20,9 +20,12 @@ class WorkerConfig(BaseModel):
     retry_backoff_seconds: float = Field(ge=0, allow_inf_nan=False)
     stale_lock_seconds: float = Field(gt=0, allow_inf_nan=False)
     teams_poll_interval_seconds: float = Field(gt=0, allow_inf_nan=False)
+    mail_poll_interval_seconds: float = Field(default=0, ge=0, allow_inf_nan=False)
 
     def max_attempts_for(self, job_type: str) -> int:
-        return min(self.max_attempts, 3) if job_type == "teams_message_delivery" else self.max_attempts
+        if job_type in {"notification_delivery", "teams_message_delivery"}:
+            return min(self.max_attempts, 3)
+        return self.max_attempts
 
     @field_validator("database_url")
     @classmethod
@@ -57,5 +60,6 @@ def load_config(env_path: Path | None = None) -> WorkerConfig:
             "retry_backoff_seconds": os.environ.get("WORKER_RETRY_BACKOFF_SECONDS", "15"),
             "stale_lock_seconds": os.environ.get("WORKER_STALE_LOCK_SECONDS", "300"),
             "teams_poll_interval_seconds": os.environ.get("TEAMS_POLL_INTERVAL_SECONDS", "60"),
+            "mail_poll_interval_seconds": os.environ.get("MAIL_POLL_INTERVAL_SECONDS", "0"),
         }
     )

@@ -71,53 +71,61 @@ Normalized outbound message payload.
 
 ## Phase 2+ Persistent Entities
 
-The broader feature spec still requires durable notification workflows. These entities are planned for later slices and are not yet implemented.
+These entities are stored in PostgreSQL. See `prisma/schema.prisma` for the full schema.
 
 ### NotificationEvent
 
 Application event that can fan out into one or more notifications.
 
-| Field               | Type     | Notes                                                                                       |
-| ------------------- | -------- | ------------------------------------------------------------------------------------------- |
-| `id`                | String   | Primary key                                                                                 |
-| `eventType`         | Enum     | Examples: `USER_CREATED`, `ROLE_CHANGED`, `USER_STATUS_CHANGED`, `SCOPE_ASSIGNMENT_CHANGED` |
-| `triggeredByUserId` | String?  | Acting user                                                                                 |
-| `affectedUserId`    | String?  | User directly impacted                                                                      |
-| `scopeId`           | String?  | Optional scope reference                                                                    |
-| `payload`           | Json     | Event-specific data used for templates and audit                                            |
-| `createdAt`         | DateTime |                                                                                             |
+| Field            | Type     | Notes                                                                                       |
+| ---------------- | -------- | ------------------------------------------------------------------------------------------- |
+| `id`             | String   | Primary key                                                                                 |
+| `eventType`      | Enum     | Examples: `USER_CREATED`, `ROLE_CHANGED`, `USER_STATUS_CHANGED`, `SCOPE_ASSIGNMENT_CHANGED` |
+| `actorId`        | String?  | Acting user. System-created SSO events have no actor.                                       |
+| `affectedUserId` | String?  | User directly impacted                                                                      |
+| `scopeIds`       | String[] | Event-time scope attribution. An empty list limits visibility to platform admins.           |
+| `payload`        | String   | JSON-encoded event data                                                                     |
+| `createdAt`      | DateTime |                                                                                             |
 
 ### Notification
 
 Durable outbound email record.
 
-| Field               | Type      | Notes                                                        |
-| ------------------- | --------- | ------------------------------------------------------------ |
-| `id`                | String    | Primary key                                                  |
-| `eventId`           | String    | FK to `NotificationEvent`                                    |
-| `recipientEmail`    | String    |                                                              |
-| `recipientUserId`   | String?   | If the recipient maps to a user                              |
-| `locale`            | String    | Render locale                                                |
-| `subject`           | String    | Rendered subject                                             |
-| `bodyHtml`          | String    | Rendered body                                                |
-| `status`            | Enum      | `QUEUED`, `SENDING`, `SENT`, `RETRYING`, `FAILED`, `BOUNCED` |
-| `retryCount`        | Int       |                                                              |
-| `providerMessageId` | String?   | Mail-provider correlation when available                     |
-| `lastError`         | String?   |                                                              |
-| `sentAt`            | DateTime? |                                                              |
-| `createdAt`         | DateTime  |                                                              |
+| Field               | Type      | Notes                                                                      |
+| ------------------- | --------- | -------------------------------------------------------------------------- |
+| `id`                | String    | Primary key                                                                |
+| `eventId`           | String    | FK to `NotificationEvent`                                                  |
+| `deliveryGroupId`   | String?   | Unique with `recipientEmail` when a logical event spans notification types |
+| `recipientEmail`    | String    |                                                                            |
+| `recipientUserId`   | String?   | If the recipient maps to a user                                            |
+| `locale`            | String    | Render locale                                                              |
+| `subject`           | String    | Rendered subject                                                           |
+| `bodyText`          | String    | Rendered plain-text body                                                   |
+| `bodyHtml`          | String?   | Rendered HTML when available                                               |
+| `status`            | Enum      | `QUEUED`, `SENDING`, `SENT`, `RETRYING`, `FAILED`, `BOUNCED`               |
+| `retryCount`        | Int       |                                                                            |
+| `providerMessageId` | String?   | Mail-provider correlation when available                                   |
+| `lastError`         | String?   |                                                                            |
+| `sentAt`            | DateTime? |                                                                            |
+| `createdAt`         | DateTime  |                                                                            |
+
+### NotificationAttempt
+
+The composite primary key is `notificationId` and `attemptNumber`. Each row records the recipient, event type, start time, finish time, and outcome. The worker changes `STARTED` to `ACCEPTED`, `RETRYING`, `FAILED`, or `INTERRUPTED` under its job claim. A later bounce updates the notification status.
 
 ### NotificationTypeConfiguration
 
 Admin-configured control for notification behavior.
 
-| Field             | Type        | Notes                                                              |
-| ----------------- | ----------- | ------------------------------------------------------------------ |
-| `eventType`       | Enum        | Unique key                                                         |
-| `enabled`         | Boolean     | Default true for core events                                       |
-| `recipientRule`   | Json / Enum | Affected user, acting admin, role-based audiences, or combinations |
-| `updatedByUserId` | String?     |                                                                    |
-| `updatedAt`       | DateTime    |                                                                    |
+| Field                | Type     | Notes                               |
+| -------------------- | -------- | ----------------------------------- |
+| `eventType`          | Enum     | Unique key                          |
+| `enabled`            | Boolean  | Default true for core events        |
+| `notifyAffectedUser` | Boolean  | Defaults to true                    |
+| `notifyActingAdmin`  | Boolean  | Defaults to false                   |
+| `recipientRoles`     | Role[]   | Defaults to platform administrators |
+| `updatedByUserId`    | String?  |                                     |
+| `updatedAt`          | DateTime |                                     |
 
 ### InboundEmail
 
@@ -139,10 +147,11 @@ Stored mailbox message for later processing and correlation.
 
 ## Environment Configuration
 
-| Variable               | Required      | Description                                                      |
-| ---------------------- | ------------- | ---------------------------------------------------------------- |
-| `MAIL_PROVIDER`        | No            | Provider selector; currently defaults to `graph`                 |
-| `MAIL_DEFAULT_MAILBOX` | Recommended   | Shared mailbox used when callers do not pass an explicit mailbox |
-| `GRAPH_TENANT_ID`      | Yes for Graph | Azure tenant used for token acquisition                          |
-| `GRAPH_CLIENT_ID`      | Yes for Graph | App registration client ID                                       |
-| `GRAPH_CLIENT_SECRET`  | Yes for Graph | App registration client secret                                   |
+| Variable                     | Required      | Description                                                           |
+| ---------------------------- | ------------- | --------------------------------------------------------------------- |
+| `MAIL_PROVIDER`              | No            | Provider selector; currently defaults to `graph`                      |
+| `MAIL_DEFAULT_MAILBOX`       | Recommended   | Shared mailbox used when callers do not pass an explicit mailbox      |
+| `GRAPH_TENANT_ID`            | Yes for Graph | Azure tenant used for token acquisition                               |
+| `GRAPH_CLIENT_ID`            | Yes for Graph | App registration client ID                                            |
+| `GRAPH_CLIENT_SECRET`        | Yes for Graph | App registration client secret                                        |
+| `MAIL_POLL_INTERVAL_SECONDS` | No            | Interval used by the worker. The default of zero disables scheduling. |

@@ -280,6 +280,17 @@ variable "teams_delegated_grant_encryption_key" {
   sensitive   = true
 }
 
+variable "mail_poll_interval_seconds" {
+  description = "Shared mailbox polling interval in seconds. Zero disables automatic polling."
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.mail_poll_interval_seconds >= 0
+    error_message = "mail_poll_interval_seconds must be nonnegative."
+  }
+}
+
 variable "teams_poll_interval_seconds" {
   description = "Teams worker poll interval used when enable_teams is true."
   type        = number

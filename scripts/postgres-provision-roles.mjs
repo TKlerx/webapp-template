@@ -77,6 +77,8 @@ const workerTableGrants = {
   BackgroundJob: "select, insert, update",
   InboundEmail: "select, insert, update",
   Notification: "select, update",
+  NotificationAttempt: "select, insert, update",
+  NotificationEvent: 'select (id, "eventType")',
   TeamsInboundMessage: "select, insert",
   TeamsIntakeSubscription: "select, update",
   TeamsIntegrationConfig: "select",
