@@ -47,6 +47,7 @@
     "saving": "Guardando..."
   },
   "nav": {
+    "openUserMenu": "Abrir menú de usuario",
     "dashboard": "Panel",
     "backgroundJobs": "Trabajos en segundo plano",
     "users": "Gestion de usuarios",
@@ -308,6 +309,14 @@
     "allUsers": "All users"
   },
   "notifications": {
+    "pageSummary": "Recuentos por estado de esta página",
+    "paginationLabel": "Páginas del registro de notificaciones",
+    "previousPage": "Anterior",
+    "nextPage": "Siguiente",
+    "pageIndicator": "Página {page} de {total}",
+    "returnToResults": "Volver a los últimos resultados",
+    "pageUnavailable": "Esta página ya no está disponible.",
+    "returnToPage": "Volver a la página {page}",
     "eyebrow": "Mail Ops",
     "title": "Notificaciones",
     "description": "Administra los interruptores de notificacion y revisa los intentos recientes de entrega saliente.",

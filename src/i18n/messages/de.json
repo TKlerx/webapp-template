@@ -47,6 +47,7 @@
     "saving": "Speichern..."
   },
   "nav": {
+    "openUserMenu": "Benutzermenü öffnen",
     "dashboard": "Dashboard",
     "backgroundJobs": "Hintergrundjobs",
     "users": "Benutzerverwaltung",
@@ -308,6 +309,14 @@
     "allUsers": "All users"
   },
   "notifications": {
+    "pageSummary": "Statuszahlen für diese Seite",
+    "paginationLabel": "Seiten des Benachrichtigungsprotokolls",
+    "previousPage": "Zurück",
+    "nextPage": "Weiter",
+    "pageIndicator": "Seite {page} von {total}",
+    "returnToResults": "Zu den letzten Ergebnissen zurückkehren",
+    "pageUnavailable": "Diese Seite ist nicht mehr verfügbar.",
+    "returnToPage": "Zurück zu Seite {page}",
     "eyebrow": "Mail Ops",
     "title": "Benachrichtigungen",
     "description": "Verwalten Sie Benachrichtigungs-Schalter und prufen Sie aktuelle ausgehende Zustellversuche.",

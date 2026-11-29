@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { jsonError } from "@/lib/http";
+import type { Prisma } from "../../../generated/prisma/client";
 import {
   NotificationEventType,
   NotificationStatus,
@@ -10,6 +11,10 @@ const SUPPORTED_NOTIFICATION_EVENT_TYPES = [
   NotificationEventType.ROLE_CHANGED,
   NotificationEventType.USER_STATUS_CHANGED,
 ] as const;
+
+const NOTIFICATION_PAGE_SIZE = 50;
+const MAX_NOTIFICATION_PAGE =
+  1 + Math.floor(0x7fff_ffff / NOTIFICATION_PAGE_SIZE);
 
 export type NotificationLogFilters = {
   eventType?: NotificationEventType | null;
@@ -84,6 +89,21 @@ export function parseNotificationStatus(value: string | null) {
   }
 
   return { status: value as NotificationStatus };
+}
+
+export function parseNotificationPage(values: string[]) {
+  if (values.length === 0) return { page: null };
+  const value = values[0];
+  const page = Number(value);
+  if (
+    values.length !== 1 ||
+    !/^\d+$/.test(value) ||
+    page < 1 ||
+    page > MAX_NOTIFICATION_PAGE
+  ) {
+    return { error: jsonError("Invalid notification page", 400) };
+  }
+  return { page };
 }
 
 export async function ensureNotificationTypeConfigurations() {
@@ -174,28 +194,19 @@ export async function updateNotificationTypeConfiguration(
   };
 }
 
-export async function listNotificationLog(
-  filters: NotificationLogFilters = {},
-) {
-  const notifications = await prisma.notification.findMany({
-    where: {
-      status: filters.status ?? undefined,
-      event: filters.eventType
-        ? {
-            eventType: filters.eventType,
-          }
-        : undefined,
-    },
-    include: {
-      event: true,
-    },
-    orderBy: {
-      createdAt: "desc",
-    },
-    take: 50,
-  });
+function notificationLogWhere(filters: NotificationLogFilters) {
+  return {
+    status: filters.status ?? undefined,
+    event: filters.eventType ? { eventType: filters.eventType } : undefined,
+  };
+}
 
-  return notifications.map((notification) => ({
+const includeEvent = { event: true } as const;
+
+function notificationLogRow(
+  notification: Prisma.NotificationGetPayload<{ include: typeof includeEvent }>,
+) {
+  return {
     id: notification.id,
     eventId: notification.eventId,
     eventType: notification.event.eventType,
@@ -209,5 +220,47 @@ export async function listNotificationLog(
     sentAt: notification.sentAt,
     createdAt: notification.createdAt,
     updatedAt: notification.updatedAt,
-  }));
+  };
+}
+
+export async function listNotificationLog(
+  filters: NotificationLogFilters = {},
+) {
+  const notifications = await prisma.notification.findMany({
+    where: notificationLogWhere(filters),
+    include: includeEvent,
+    orderBy: { createdAt: "desc" },
+    take: NOTIFICATION_PAGE_SIZE,
+  });
+  return notifications.map(notificationLogRow);
+}
+
+export async function listNotificationLogPage(
+  page: number,
+  filters: NotificationLogFilters = {},
+) {
+  const where = notificationLogWhere(filters);
+  const skip = (page - 1) * NOTIFICATION_PAGE_SIZE;
+  return prisma.$transaction(
+    async (db) => {
+      const total = await db.notification.count({ where });
+      const rows =
+        skip < total
+          ? await db.notification.findMany({
+              where,
+              include: includeEvent,
+              orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+              skip,
+              take: NOTIFICATION_PAGE_SIZE,
+            })
+          : [];
+      return {
+        notifications: rows.map(notificationLogRow),
+        page,
+        limit: NOTIFICATION_PAGE_SIZE,
+        total,
+      };
+    },
+    { isolationLevel: "RepeatableRead" },
+  );
 }

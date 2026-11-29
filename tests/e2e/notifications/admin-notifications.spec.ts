@@ -8,12 +8,29 @@ import {
   appBasePath,
   expectOnDashboard,
   loginWithPassword,
+  openUserMenu,
 } from "../helpers/auth";
 import {
+  deleteNotificationPageFixture,
   seedLocalUser,
   seedNotificationFixture,
+  seedNotificationPageFixture,
   seedNotificationTypeConfiguration,
 } from "../helpers/db";
+
+function isNotificationQuery(
+  url: URL,
+  page: number,
+  eventType: string | null,
+  status: string | null,
+) {
+  return (
+    url.pathname === `${appBasePath}/api/notifications` &&
+    url.searchParams.get("page") === String(page) &&
+    url.searchParams.get("eventType") === eventType &&
+    url.searchParams.get("status") === status
+  );
+}
 
 test("platform admin can manage notification settings and filter the notification log", async ({
   page,
@@ -148,7 +165,8 @@ test("platform admin can manage notification settings and filter the notificatio
     0,
   );
 
-  const combined = "**/api/notifications?eventType=ROLE_CHANGED&status=SENT";
+  const combined = (url: URL) =>
+    isNotificationQuery(url, 1, "ROLE_CHANGED", "SENT");
   await page.route(combined, (route) => route.abort(), { times: 1 });
   await statusFilter.selectOption("SENT");
   await expect(
@@ -165,13 +183,14 @@ test("platform admin can manage notification settings and filter the notificatio
   const staleResponseGate = new Promise<void>((resolve) => {
     releaseStaleResponse = resolve;
   });
-  await page.route("**/api/notifications?status=SENT", async (route) => {
+  const staleQuery = (url: URL) => isNotificationQuery(url, 1, null, "SENT");
+  await page.route(staleQuery, async (route) => {
     const response = await route.fetch();
     await staleResponseGate;
     await route.fulfill({ response });
   });
   const staleResponse = page.waitForResponse((response) =>
-    response.url().endsWith("/api/notifications?status=SENT"),
+    staleQuery(new URL(response.url())),
   );
   await eventFilter.selectOption("all");
   await statusFilter.selectOption("RETRYING");
@@ -204,6 +223,137 @@ test("platform admin can manage notification settings and filter the notificatio
   await expect(page.locator("html")).toHaveAttribute("lang", "de");
   await expect(page.getByRole("combobox")).toHaveCount(2);
   await expect(page.getByRole("combobox").first()).toHaveAccessibleName(/.+/);
+});
+
+test("pages matching notification history and recovers without losing filters", async ({
+  page,
+}) => {
+  const email = "e2e-notifications-paging@example.com";
+  const password = "PagingPass123";
+  await seedLocalUser({
+    email,
+    name: "Notification Paging Admin",
+    role: Role.PLATFORM_ADMIN,
+    password,
+    mustChangePassword: false,
+  });
+  const prefix = `paging-${crypto.randomUUID()}`;
+  const events = seedNotificationPageFixture(prefix);
+  try {
+    await loginWithPassword(page, email, password);
+    await expectOnDashboard(page);
+    await openUserMenu(page);
+    await page
+      .getByRole("menuitem", { name: "Notifications", exact: true })
+      .click();
+    const log = page.getByRole("region", { name: "Notification log" });
+    const event = page.getByRole("combobox", { name: "Filter by event" });
+    const status = page.getByRole("combobox", { name: "Filter by status" });
+    const eventResponse = page.waitForResponse((response) =>
+      isNotificationQuery(new URL(response.url()), 1, "ROLE_CHANGED", null),
+    );
+    await event.selectOption("ROLE_CHANGED");
+    expect((await eventResponse).ok()).toBe(true);
+    await status.selectOption("BOUNCED");
+
+    const pager = page.getByRole("navigation", {
+      name: "Notification log pages",
+    });
+    const next = pager.getByRole("button", { name: "Next" });
+    await expect(pager.getByText("Page 1 of 2")).toBeVisible();
+    await expect(log.getByRole("row")).toHaveCount(51);
+    await expect(log.getByText("Paging record 51")).toBeVisible();
+    await expect(log.getByText("Paging record 02")).toBeVisible();
+    await expect(log.getByText("Paging record 01")).toHaveCount(0);
+    const first = await page.request.get(
+      `${appBasePath}/api/notifications?page=1&eventType=ROLE_CHANGED&status=BOUNCED`,
+    );
+    await expect(first).toBeOK();
+    expect(
+      (await first.json()).notifications.map(({ id }: { id: string }) => id),
+    ).toEqual(
+      Array.from(
+        { length: 50 },
+        (_, index) => `${prefix}-${String(51 - index).padStart(2, "0")}`,
+      ),
+    );
+
+    const secondPage = (url: URL) =>
+      isNotificationQuery(url, 2, "ROLE_CHANGED", "BOUNCED");
+    await page.route(secondPage, (route) => route.abort(), { times: 1 });
+    await next.press("Enter");
+    await expect(next).toBeFocused();
+    await expect(
+      page
+        .getByRole("alert")
+        .filter({ hasText: "Could not load notifications" }),
+    ).toBeVisible();
+    const response = page.waitForResponse(
+      (result) => secondPage(new URL(result.url())) && result.ok(),
+    );
+    await page
+      .getByRole("button", { name: "Retry", exact: true })
+      .press("Enter");
+    expect((await (await response).json()).notifications).toMatchObject([
+      { id: `${prefix}-01` },
+    ]);
+    await expect(log.getByText("Paging record 01")).toBeVisible();
+    await expect(pager.getByText("Page 2 of 2")).toBeVisible();
+    await expect(
+      page.locator("article").filter({ hasText: "Failed" }).last(),
+    ).toContainText("1");
+    await pager.getByRole("button", { name: "Previous" }).press("Enter");
+    await expect(log.getByText("Paging record 51")).toBeVisible();
+
+    await page.route(
+      secondPage,
+      (route) =>
+        route.fulfill({
+          json: { notifications: [], page: 2, limit: 50, total: 50 },
+        }),
+      { times: 1 },
+    );
+    await next.click();
+    await page.getByRole("button", { name: "Return to page 1" }).click();
+    await expect(log.getByText("Paging record 51")).toBeVisible();
+    await expect(event).toHaveValue("ROLE_CHANGED");
+    await expect(status).toHaveValue("BOUNCED");
+
+    let finishOlderPage!: () => void;
+    const heldPage = new Promise<void>((resolve) => {
+      finishOlderPage = resolve;
+    });
+    await page.route(
+      secondPage,
+      async (route) => {
+        const older = await route.fetch();
+        await heldPage;
+        await route.fulfill({ response: older });
+      },
+      { times: 1 },
+    );
+    try {
+      const olderRequest = page.waitForRequest((request) =>
+        secondPage(new URL(request.url())),
+      );
+      await next.click();
+      await olderRequest;
+      await event.selectOption("USER_CREATED");
+      await expect(log.getByText("Different event")).toBeVisible();
+      await expect(pager.getByText("Page 1 of 1")).toBeVisible();
+      const olderResponse = page.waitForResponse((response) =>
+        secondPage(new URL(response.url())),
+      );
+      finishOlderPage();
+      await (await olderResponse).finished();
+      await expect(log.getByText("Different event")).toBeVisible();
+      await expect(log.getByText("Paging record 01")).toHaveCount(0);
+    } finally {
+      finishOlderPage();
+    }
+  } finally {
+    deleteNotificationPageFixture(events);
+  }
 });
 
 test("notification settings save independently and recover from a rejected request", async ({
@@ -297,6 +447,8 @@ test("scoped users cannot open notification administration", async ({
   await expectOnDashboard(page);
   await page.goto(`${appBasePath}/admin/notifications`);
   await expectOnDashboard(page);
+  const log = await page.request.get(`${appBasePath}/api/notifications?page=2`);
+  expect(log.status()).toBe(403);
   const response = await page.request.patch(
     `${appBasePath}/api/notifications/settings/ROLE_CHANGED`,
     { data: { enabled: false } },

@@ -4,6 +4,7 @@ import {
   loginWithPassword,
   appBasePath,
   expectOnDashboard,
+  openUserMenu,
 } from "../helpers/auth";
 import { seedLocalUser } from "../helpers/db";
 
@@ -18,6 +19,10 @@ test("marketer cannot access user management", async ({ page }) => {
 
   await loginWithPassword(page, "e2e-marketer@example.com", "MarketerPass123");
   await expectOnDashboard(page);
+  await openUserMenu(page);
+  await expect(
+    page.getByRole("menuitem", { name: "Users", exact: true }),
+  ).toHaveCount(0);
   await page.goto(`${appBasePath}/users`);
 
   await expect(

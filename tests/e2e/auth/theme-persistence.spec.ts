@@ -39,14 +39,18 @@ test("theme toggle persists across sessions", async ({ page }) => {
   await expect(versionBadge).toHaveCSS("border-top-color", lightBorder);
   await expect(page.locator("body")).toHaveCSS("line-height", "24px");
   await openUserMenu(page);
-  const darkMode = page.getByRole("button", { name: "Dark mode" });
-  await expect(darkMode).toHaveCSS("border-top-width", "1px");
-  await expect(page.getByRole("button", { name: "Sign out" })).toHaveCSS(
+  const menu = page.getByRole("menu", { name: "Open user menu" });
+  await expect(menu).toHaveCSS("background-color", /^rgb\(/);
+  const darkMode = page.getByRole("menuitem", { name: "Dark mode" });
+  await expect(page.getByRole("menuitem", { name: "Sign out" })).toHaveCSS(
     "border-top-left-radius",
     "6px",
   );
   await darkMode.press("Enter");
-  await expect(page.getByRole("button", { name: "Light mode" })).toBeVisible();
+  await expect(
+    page.getByRole("menuitem", { name: "Light mode" }),
+  ).toBeVisible();
+  await expect(menu).toHaveCSS("background-color", /^rgb\(/);
   await expect(html).toHaveAttribute("data-theme", "dark");
   await expect(html).toHaveAttribute("data-mantine-color-scheme", "dark");
   await expect(html).toHaveCSS("color-scheme", "dark");
@@ -59,9 +63,11 @@ test("theme toggle persists across sessions", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Open user menu" }).click();
-  await expect(page.getByRole("button", { name: "Light mode" })).toBeVisible();
+  await expect(
+    page.getByRole("menuitem", { name: "Light mode" }),
+  ).toBeVisible();
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await loginWithPassword(page, "e2e-theme-user@example.com", "ThemePass123");
   await expectOnDashboard(page);
 
@@ -75,6 +81,8 @@ test("theme toggle persists across sessions", async ({ page }) => {
   expect(darkHtml).toContain('data-theme="dark"');
   expect(darkHtml).toContain('data-mantine-color-scheme="dark"');
   await openUserMenu(page);
-  await expect(page.getByRole("button", { name: "Light mode" })).toBeVisible();
+  await expect(
+    page.getByRole("menuitem", { name: "Light mode" }),
+  ).toBeVisible();
   await expect(page.getByText("DARK", { exact: true })).toBeVisible();
 });

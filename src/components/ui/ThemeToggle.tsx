@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@mantine/core";
+import { Menu } from "@mantine/core";
 import { useTransition } from "react";
 import { useTranslations } from "next-intl";
 import type { SessionUser } from "@/lib/auth";
@@ -44,9 +44,8 @@ export function ThemeToggle({ user }: { user: SessionUser }) {
   };
 
   return (
-    <Button
-      className="shadow-sm"
-      color="var(--accent)"
+    <Menu.Item
+      closeMenuOnClick={false}
       disabled={isPending}
       onClick={() => {
         const previousTheme = theme;
@@ -62,15 +61,12 @@ export function ThemeToggle({ user }: { user: SessionUser }) {
           }
         });
       }}
-      size="compact-sm"
-      type="button"
-      variant="outline"
     >
       {isPending
         ? t("saving")
         : nextTheme === "DARK"
           ? t("darkMode")
           : t("lightMode")}
-    </Button>
+    </Menu.Item>
   );
 }

@@ -1,5 +1,19 @@
 # Continue
 
+## Mantine UI completion implementation (2026-11-29)
+
+- The user authorized implementing and converging Spec 024 while Spec 014 remains open. The account controls, Assistant controls, and opt-in notification history paging are implemented.
+- Retained Radix Popover for the Assistant overlay. The Mantine prototype closed on Escape but failed to return focus to the launcher. Removed the unused shadcn wrappers and left route-scoped DataTable styles for Audit Trail and Notifications.
+- The 11 shared-control browser cases, focused Assistant and Audit Trail cases, and the corrected paging regression passed on Chromium with disposable PostgreSQL. Voice used simulated provider events. All 392 Vitest tests passed with the repository's Python version on PATH. T020 tracks final validation and PR evidence.
+
+## Mantine UI completion plan and tasks (2026-11-29)
+
+- [Spec 024's plan](specs/024-mantine-ui-completion/plan.md) and [20 tasks](specs/024-mantine-ui-completion/tasks.md) order the remaining control ports and define an opt-in 50-row notification history contract. Start with the account menu and shared controls after implementation sequencing is confirmed. Spec 014 is still open.
+
+## Mantine UI completion draft (2026-11-28)
+
+- [Spec 024](specs/024-mantine-ui-completion/spec.md) inventories the remaining controls and recommends Mantine DataTable for the Notifications log with bounded server-side paging. Audit Trail already uses it. Spec 014 remains open.
+
 ## Test design and TDD guidance (2026-11-28)
 
 - Added guidance to test-design-review on deriving expected values independently, using test doubles at external boundaries, and working through one observable behavior at a time during test-first development.

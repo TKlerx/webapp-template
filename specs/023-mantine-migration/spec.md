@@ -4,6 +4,7 @@
 - **Created** 2026-11-25
 - **Status** Implemented
 - **Source** [Template review and migration roadmap](../../docs/mantine-migration-plan.md)
+- **Follow-up** [Spec 024 — Mantine UI Completion](../024-mantine-ui-completion/spec.md) covers the remaining first-party controls and table choices.
 
 ## User scenarios and acceptance
 

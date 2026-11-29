@@ -63,7 +63,6 @@
     "ai": "^7.0.173",
     "bcryptjs": "^3.0.3",
     "better-auth": "1.7.13",
-    "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dotenv": "^17.4.2",
     "lucide-react": "^1.27.0",

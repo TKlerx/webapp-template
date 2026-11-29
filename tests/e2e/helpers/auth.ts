@@ -26,17 +26,17 @@ export async function expectOnDashboard(page: Page) {
   ).toBeVisible({ timeout: 15000 });
 }
 
-export async function openUserMenu(page: Page) {
+export async function openUserMenu(page: Page, name = "Open user menu") {
   if (
     await page
-      .getByRole("menu", { name: "Open user menu" })
+      .getByRole("menu", { name })
       .isVisible()
       .catch(() => false)
   ) {
     return;
   }
 
-  await page.getByRole("button", { name: "Open user menu" }).click();
+  await page.getByRole("button", { name }).click();
 }
 
 export async function loginWithSso(

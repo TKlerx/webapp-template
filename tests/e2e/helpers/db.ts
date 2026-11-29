@@ -197,6 +197,14 @@ export function seedNotificationFixture(input: {
   return runDbWorker<typeof input, string>("seedNotificationFixture", input);
 }
 
+export function seedNotificationPageFixture(prefix: string) {
+  return runDbWorker<string, string[]>("seedNotificationPageFixture", prefix);
+}
+
+export function deleteNotificationPageFixture(eventIds: string[]) {
+  runDbWorker<string[], null>("deleteNotificationPageFixture", eventIds);
+}
+
 export {
   AuditAction,
   AuthMethod,

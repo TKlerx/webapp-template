@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@mantine/core";
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { withBasePath } from "@/lib/base-path";
@@ -75,16 +76,16 @@ export function SwaggerUi() {
       {error && (
         <div role="alert">
           <p>{t("loadError")}</p>
-          <button
+          <Button
             type="button"
-            className="underline"
+            variant="default"
             onClick={() => {
               setError(false);
               setAttempt((value) => value + 1);
             }}
           >
             {t("retry")}
-          </button>
+          </Button>
         </div>
       )}
       <div id="swagger-ui" />

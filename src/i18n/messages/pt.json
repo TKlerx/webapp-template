@@ -47,6 +47,7 @@
     "saving": "Salvando..."
   },
   "nav": {
+    "openUserMenu": "Abrir menu do usuário",
     "dashboard": "Painel",
     "backgroundJobs": "Tarefas em segundo plano",
     "users": "Gestao de utilizadores",
@@ -308,6 +309,14 @@
     "allUsers": "All users"
   },
   "notifications": {
+    "pageSummary": "Contagens por estado nesta página",
+    "paginationLabel": "Páginas do registro de notificações",
+    "previousPage": "Anterior",
+    "nextPage": "Próxima",
+    "pageIndicator": "Página {page} de {total}",
+    "returnToResults": "Voltar aos últimos resultados",
+    "pageUnavailable": "Esta página não está mais disponível.",
+    "returnToPage": "Voltar à página {page}",
     "eyebrow": "Mail Ops",
     "title": "Notificacoes",
     "description": "Gerencie os controles de notificacao e revise tentativas recentes de entrega de e-mails.",

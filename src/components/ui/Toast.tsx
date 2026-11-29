@@ -1,5 +1,6 @@
 "use client";
 
+import { Notification } from "@mantine/core";
 import {
   createContext,
   useCallback,
@@ -38,12 +39,16 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         className="fixed right-4 top-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2"
       >
         {items.map((item) => (
-          <div
+          <Notification
             key={item.id}
-            className="rounded-2xl bg-black px-4 py-3 text-sm text-white shadow-lg"
+            withCloseButton={false}
+            classNames={{
+              root: "rounded-2xl bg-black px-4 py-3 shadow-lg",
+              description: "text-sm text-white",
+            }}
           >
             {item.message}
-          </div>
+          </Notification>
         ))}
       </div>
     </ToastContext.Provider>

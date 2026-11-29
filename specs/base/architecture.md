@@ -40,6 +40,9 @@ flowchart LR
 - UI: React-based dashboard, auth pages, admin pages, and localized messages.
   Mantine is the default for new and migrated interactive components. Tailwind
   handles layout, and existing shadcn/Radix components remain supported.
+- Tables use Mantine Table for straightforward lists. Audit Trail uses Mantine
+  DataTable for server-paged results. [Spec 024](../024-mantine-ui-completion/spec.md)
+  records the proposed remaining ports and the next DataTable candidate.
 - API: route handlers under `src/app/api`
 - Responsibilities:
   - authentication entry points

@@ -2210,3 +2210,19 @@ Moved the Mantine launcher into the shared mobile dashboard header. The Notifica
 ## 2026-11-28 — Fold TDD guidance into test-design-review
 
 Compared the standalone TDD skill with the project’s existing testing guidance. Brought the independent expected-value example, boundary-mocking guidance, and test-first workflow into the existing skill.
+
+## 2026-11-28 — Specify the remaining Mantine migration
+
+Drafted Spec 024 for the account menu, Assistant controls, remaining actions and feedback, and paged notification history. Recorded where core Mantine Table is sufficient and preserved Spec 023 as the completed migration baseline.
+
+## 2026-11-29 — Plan and task the remaining Mantine migration
+
+Added the implementation plan, research, data model, paged notification log contract, validation guide, and 20 ordered tasks. Kept the Assistant overlay conditional on parity and documented the requirement to confirm sequencing while Spec 014 remains open.
+
+## 2026-11-29 — Start Spec 024 implementation
+
+The user authorized implementing and converging Spec 024 while Spec 014 remains open.
+
+## 2026-11-29 — Complete the Spec 024 component and pagination changes
+
+Ported the account menu, shared actions, toast presentation and Assistant controls. Kept the Radix overlay after the Mantine prototype failed launcher focus restoration. Added bounded, opt-in notification log pagination and a server-backed DataTable. Verified the core workflows locally. Final validation is tracked in T020.

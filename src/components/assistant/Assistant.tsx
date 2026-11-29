@@ -1,7 +1,7 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import { Button as MantineButton } from "@mantine/core";
+import { ActionIcon, Button, NativeSelect, Textarea } from "@mantine/core";
 import { DefaultChatTransport } from "ai";
 import {
   ArrowUp,
@@ -21,8 +21,6 @@ import {
   Conversation,
   ConversationContent,
 } from "@/components/ai-elements/conversation";
-import { Button } from "@/components/shadcn/button";
-import { Textarea } from "@/components/shadcn/textarea";
 import {
   assistantPages,
   assistantPageSchema,
@@ -174,7 +172,7 @@ export function Assistant({ userId }: { userId: string }) {
       }}
     >
       <Popover.Trigger asChild>
-        <MantineButton
+        <Button
           aria-label={t("open")}
           className="min-h-11 bg-primary text-primary-foreground hover:bg-primary/90 md:fixed md:right-5 md:bottom-12 md:z-50 md:shadow-lg"
           leftSection={<MessageSquare aria-hidden="true" className="size-4" />}
@@ -183,7 +181,7 @@ export function Assistant({ userId }: { userId: string }) {
           type="button"
         >
           {t("title")}
-        </MantineButton>
+        </Button>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
@@ -202,18 +200,18 @@ export function Assistant({ userId }: { userId: string }) {
               </p>
             </div>
             <Popover.Close asChild>
-              <Button variant="ghost" size="icon" aria-label={t("close")}>
-                <X />
-              </Button>
+              <ActionIcon variant="subtle" size="lg" aria-label={t("close")}>
+                <X aria-hidden="true" size={18} />
+              </ActionIcon>
             </Popover.Close>
           </header>
           <div className="space-y-2 border-b border-border px-4 py-3">
             <div className="flex items-center gap-2">
-              <select
+              <NativeSelect
                 aria-label={t("conversations")}
                 value={history.id}
                 disabled={historyLocked}
-                className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-2 text-sm"
+                className="min-w-0 flex-1"
                 onChange={(event) => {
                   voice.stop();
                   void history.open(event.target.value);
@@ -227,11 +225,11 @@ export function Assistant({ userId }: { userId: string }) {
                     {row.title || t("newConversation")}
                   </option>
                 ))}
-              </select>
-              <Button
+              </NativeSelect>
+              <ActionIcon
                 type="button"
-                variant="outline"
-                size="icon"
+                variant="default"
+                size="lg"
                 aria-label={t("newConversation")}
                 title={t("newConversation")}
                 disabled={historyLocked || conflict}
@@ -240,12 +238,12 @@ export function Assistant({ userId }: { userId: string }) {
                   void history.open();
                 }}
               >
-                <Plus aria-hidden="true" />
-              </Button>
-              <Button
+                <Plus aria-hidden="true" size={18} />
+              </ActionIcon>
+              <ActionIcon
                 type="button"
-                variant="ghost"
-                size="icon"
+                variant="subtle"
+                size="lg"
                 aria-label={t("deleteConversation")}
                 title={t("deleteConversation")}
                 disabled={historyLocked || conflict}
@@ -256,8 +254,8 @@ export function Assistant({ userId }: { userId: string }) {
                   }
                 }}
               >
-                <Trash2 aria-hidden="true" />
-              </Button>
+                <Trash2 aria-hidden="true" size={18} />
+              </ActionIcon>
             </div>
             <p role="status" className="text-xs text-muted-foreground">
               {t(`historyStatus.${history.status}`)}
@@ -265,7 +263,7 @@ export function Assistant({ userId }: { userId: string }) {
             {history.status === "error" && (
               <Button
                 type="button"
-                variant="outline"
+                variant="default"
                 size="sm"
                 onClick={() => void history.retry()}
               >
@@ -275,7 +273,7 @@ export function Assistant({ userId }: { userId: string }) {
             {conflict && (
               <Button
                 type="button"
-                variant="outline"
+                variant="default"
                 size="sm"
                 disabled={busy}
                 onClick={() => {
@@ -394,9 +392,16 @@ export function Assistant({ userId }: { userId: string }) {
               <div className="flex items-center justify-between gap-2">
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="default"
                   size="sm"
                   aria-pressed={voice.status !== "off"}
+                  leftSection={
+                    voice.status === "off" ? (
+                      <Mic aria-hidden="true" size={16} />
+                    ) : (
+                      <MicOff aria-hidden="true" size={16} />
+                    )
+                  }
                   disabled={textBusy || !history.ready || conflict}
                   onClick={() => {
                     if (voice.status === "off")
@@ -419,7 +424,6 @@ export function Assistant({ userId }: { userId: string }) {
                     else voice.stop();
                   }}
                 >
-                  {voice.status === "off" ? <Mic /> : <MicOff />}
                   {voice.status === "connecting"
                     ? t("connecting")
                     : voice.status === "listening"
@@ -427,22 +431,22 @@ export function Assistant({ userId }: { userId: string }) {
                       : t("voice")}
                 </Button>
                 {busy ? (
-                  <Button
+                  <ActionIcon
                     type="button"
-                    variant="outline"
-                    size="icon"
+                    variant="default"
+                    size="lg"
                     aria-label={t("stop")}
                     onClick={() => {
                       void stop();
                       voice.interrupt();
                     }}
                   >
-                    <Square />
-                  </Button>
+                    <Square aria-hidden="true" size={18} />
+                  </ActionIcon>
                 ) : (
-                  <Button
+                  <ActionIcon
                     type="submit"
-                    size="icon"
+                    size="lg"
                     aria-label={t("send")}
                     disabled={
                       !history.ready ||
@@ -451,8 +455,8 @@ export function Assistant({ userId }: { userId: string }) {
                       voice.status === "connecting"
                     }
                   >
-                    <ArrowUp />
-                  </Button>
+                    <ArrowUp aria-hidden="true" size={18} />
+                  </ActionIcon>
                 )}
               </div>
             </form>

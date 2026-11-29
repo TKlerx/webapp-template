@@ -47,6 +47,7 @@
     "saving": "Enregistrement..."
   },
   "nav": {
+    "openUserMenu": "Ouvrir le menu utilisateur",
     "dashboard": "Tableau de bord",
     "backgroundJobs": "Taches en arriere-plan",
     "users": "Gestion des utilisateurs",
@@ -308,6 +309,14 @@
     "allUsers": "All users"
   },
   "notifications": {
+    "pageSummary": "Nombre de notifications par état sur cette page",
+    "paginationLabel": "Pages du journal des notifications",
+    "previousPage": "Précédent",
+    "nextPage": "Suivant",
+    "pageIndicator": "Page {page} sur {total}",
+    "returnToResults": "Revenir aux derniers résultats",
+    "pageUnavailable": "Cette page n’est plus disponible.",
+    "returnToPage": "Revenir à la page {page}",
     "eyebrow": "Mail Ops",
     "title": "Notifications",
     "description": "Gerez les interrupteurs de notification et consultez les recentes tentatives de livraison sortante.",

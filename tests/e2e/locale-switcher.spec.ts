@@ -7,6 +7,8 @@ import {
 } from "./helpers/auth";
 import { seedLocalUser } from "./helpers/db";
 
+test.use({ hasTouch: true });
+
 test("locale switcher reloads the app with the selected language", async ({
   page,
 }) => {
@@ -30,16 +32,26 @@ test("locale switcher reloads the app with the selected language", async ({
   await loginWithPassword(page, "e2e-locale-user@example.com", "LocalePass123");
   await expectOnDashboard(page);
 
-  await openUserMenu(page);
+  const trigger = page.getByRole("button", { name: "Open user menu" });
+  await trigger.press("Enter");
   const languageMenu = page.getByRole("menuitem", { name: /English/ });
   await languageMenu.focus();
   await languageMenu.press("ArrowRight");
+  const german = page.getByRole("menuitem", { name: "Deutsch", exact: true });
+  await expect(german).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await trigger.tap();
+  await languageMenu.tap();
+  await expect(german).toBeInViewport({ ratio: 1 });
   const localeResponse = page.waitForResponse(
     (response) =>
       response.url().endsWith("/api/locale") &&
       response.request().method() === "POST",
   );
-  await page.getByRole("menuitem", { name: "Deutsch" }).press("Enter");
+  await german.tap();
   expect((await localeResponse).ok()).toBe(true);
 
   await expect(page.locator("html")).toHaveAttribute("lang", "de");
@@ -48,6 +60,6 @@ test("locale switcher reloads the app with the selected language", async ({
   ).toBeVisible({
     timeout: 15000,
   });
-  await openUserMenu(page);
+  await openUserMenu(page, "Benutzermenü öffnen");
   await expect(page.getByRole("menuitem", { name: /Deutsch/ })).toBeVisible();
 });

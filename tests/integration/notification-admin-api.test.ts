@@ -95,7 +95,10 @@ describe("notification admin API", () => {
       },
       take: 50,
     });
-    await expect(response.json()).resolves.toMatchObject({
+    const payload = await response.json();
+    expect(Object.keys(payload)).toEqual(["notifications"]);
+    expect(prismaMock.notification.count).not.toHaveBeenCalled();
+    expect(payload).toMatchObject({
       notifications: [
         {
           id: "notification-1",
@@ -104,6 +107,86 @@ describe("notification admin API", () => {
         },
       ],
     });
+  });
+
+  it("returns a later page and counts with the same active filters", async () => {
+    prismaMock.notification.findMany.mockResolvedValue([
+      {
+        id: "older-notification",
+        event: { eventType: "ROLE_CHANGED" },
+        status: "SENT",
+      },
+    ] as never);
+    prismaMock.notification.count.mockResolvedValue(51);
+    const query = "?eventType=ROLE_CHANGED&status=SENT&page=2";
+    const response = await getNotifications(
+      new Request(`http://localhost/api/notifications${query}`),
+    );
+
+    expect(response?.status).toBe(200);
+    await expect(response?.json()).resolves.toEqual({
+      notifications: [
+        { id: "older-notification", eventType: "ROLE_CHANGED", status: "SENT" },
+      ],
+      page: 2,
+      limit: 50,
+      total: 51,
+    });
+    const where = { event: { eventType: "ROLE_CHANGED" }, status: "SENT" };
+    expect(prismaMock.notification.count).toHaveBeenCalledWith({ where });
+    expect(prismaMock.notification.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: 50,
+        take: 50,
+      }),
+    );
+  });
+
+  it("returns the filtered total for a valid page beyond the results", async () => {
+    prismaMock.notification.count.mockResolvedValue(50);
+
+    const response = await getNotifications(
+      new Request("http://localhost/api/notifications?page=2"),
+    );
+
+    expect(response?.status).toBe(200);
+    await expect(response?.json()).resolves.toEqual({
+      notifications: [],
+      page: 2,
+      limit: 50,
+      total: 50,
+    });
+    expect(prismaMock.notification.findMany).not.toHaveBeenCalled();
+  });
+
+  it.each(["", "0", "-1", "1.5", "1e2", "42949674", "1&page=2"])(
+    "rejects invalid page %j before reading notifications",
+    async (page) => {
+      const response = await getNotifications(
+        new Request(`http://localhost/api/notifications?page=${page}`),
+      );
+
+      expect(response?.status).toBe(400);
+      expect(prismaMock.notification.findMany).not.toHaveBeenCalled();
+      expect(prismaMock.notification.count).not.toHaveBeenCalled();
+    },
+  );
+
+  it("denies a later page before querying when the role check rejects it", async () => {
+    requireApiUserWithRoles.mockResolvedValueOnce({
+      error: Response.json({ error: "Forbidden" }, { status: 403 }),
+    });
+    const request = new Request("http://localhost/api/notifications?page=2");
+
+    expect((await getNotifications(request))?.status).toBe(403);
+    expect(requireApiUserWithRoles).toHaveBeenCalledWith(
+      [Role.PLATFORM_ADMIN],
+      request,
+    );
+    expect(prismaMock.notification.findMany).not.toHaveBeenCalled();
+    expect(prismaMock.notification.count).not.toHaveBeenCalled();
   });
 
   it("lists notification settings after ensuring defaults", async () => {

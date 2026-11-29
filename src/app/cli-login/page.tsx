@@ -1,3 +1,4 @@
+import { Button } from "@mantine/core";
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth";
@@ -83,12 +84,12 @@ export default async function CliLoginPage({
         })}
       </p>
       <div className="mt-6 flex justify-center">
-        <button
+        <Button
           className="min-h-10 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--accent-foreground)] shadow-sm shadow-[0_14px_28px_-18px_var(--accent)] transition duration-200 ease-out hover:brightness-105 active:translate-y-px"
           type="submit"
         >
           {t("approve")}
-        </button>
+        </Button>
       </div>
     </form>
   );

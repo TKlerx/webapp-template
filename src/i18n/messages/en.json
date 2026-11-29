@@ -47,6 +47,7 @@
     "saving": "Saving..."
   },
   "nav": {
+    "openUserMenu": "Open user menu",
     "dashboard": "Dashboard",
     "backgroundJobs": "Background Jobs",
     "users": "User Management",
@@ -308,6 +309,14 @@
     "allUsers": "All users"
   },
   "notifications": {
+    "pageSummary": "Status counts for this page",
+    "paginationLabel": "Notification log pages",
+    "previousPage": "Previous",
+    "nextPage": "Next",
+    "pageIndicator": "Page {page} of {total}",
+    "returnToResults": "Return to last results",
+    "pageUnavailable": "This page no longer exists.",
+    "returnToPage": "Return to page {page}",
     "eyebrow": "Mail Ops",
     "title": "Notifications",
     "description": "Manage notification event switches and inspect recent outbound delivery attempts.",

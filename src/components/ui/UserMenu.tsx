@@ -1,5 +1,6 @@
 "use client";
 
+import { Menu, UnstyledButton } from "@mantine/core";
 import {
   Activity,
   Bell,
@@ -17,19 +18,8 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { AuthMethod, Role } from "../../../generated/prisma/enums";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from "@/components/shadcn/dropdown-menu";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { locales, type Locale } from "@/i18n/config";
 import type { SessionUser } from "@/lib/auth";
@@ -64,6 +54,7 @@ export function UserMenu({
   const t = useTranslations("nav");
   const common = useTranslations("common");
   const auth = useTranslations("auth");
+  const [languageOpen, setLanguageOpen] = useState(false);
   const [, startLocaleTransition] = useTransition();
 
   function switchLocale(nextLocale: string) {
@@ -119,94 +110,105 @@ export function UserMenu({
         ]
       : [];
 
+  const dropdownClassName =
+    "max-w-[calc(100vw-2rem)] border-border bg-popover text-popover-foreground shadow-lg";
+  const itemClassName = "hover:bg-secondary focus-visible:bg-secondary";
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          aria-label="Open user menu"
-          className="inline-flex size-10 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-semibold text-[var(--accent-foreground)] shadow-sm transition duration-200 hover:opacity-90 active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--panel)]"
-          type="button"
+    <Menu
+      classNames={{ item: itemClassName }}
+      onClose={() => setLanguageOpen(false)}
+      position="bottom-end"
+      returnFocus
+      width={256}
+      zIndex={60}
+    >
+      <Menu.Target>
+        <UnstyledButton
+          aria-label={t("openUserMenu")}
+          className="inline-flex size-10 items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-foreground shadow-sm hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring"
         >
           {getInitials(user.name)}
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        className="w-64 border-[var(--border)] bg-[var(--popover)] text-[var(--popover-foreground)] shadow-lg"
-      >
-        <DropdownMenuLabel>
-          <p className="truncate text-sm font-semibold">{user.name}</p>
-          <p className="truncate text-xs font-normal text-[var(--muted-foreground)]">
+        </UnstyledButton>
+      </Menu.Target>
+      <Menu.Dropdown className={dropdownClassName}>
+        <Menu.Label>
+          <p className="truncate text-sm font-semibold text-popover-foreground">
+            {user.name}
+          </p>
+          <p className="truncate text-xs font-normal text-muted-foreground">
             {user.email}
           </p>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
+        </Menu.Label>
+        <Menu.Divider />
         {links.map(({ href, label, icon: Icon }) => (
-          <DropdownMenuItem key={href} asChild>
-            <Link className="cursor-pointer gap-2" href={href}>
-              <Icon aria-hidden="true" className="size-4" />
-              {label}
-            </Link>
-          </DropdownMenuItem>
+          <Menu.Item
+            key={href}
+            component={Link}
+            href={href}
+            leftSection={<Icon aria-hidden="true" className="size-4" />}
+          >
+            {label}
+          </Menu.Item>
         ))}
-        {adminLinks.length > 0 ? (
-          <>
-            <DropdownMenuSeparator />
-            {adminLinks.map(({ href, label, icon: Icon }) => (
-              <DropdownMenuItem key={href} asChild>
-                <Link className="cursor-pointer gap-2" href={href}>
-                  <Icon aria-hidden="true" className="size-4" />
-                  {label}
-                </Link>
-              </DropdownMenuItem>
-            ))}
-          </>
-        ) : null}
-        <DropdownMenuSeparator />
-        <div className="px-2 py-1.5">
-          <ThemeToggle user={user} />
-        </div>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger className="gap-2">
-            <Globe aria-hidden="true" className="size-4" />
-            {localeLabels[locale as Locale] ?? "Language"}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="border-[var(--border)] bg-[var(--popover)] text-[var(--popover-foreground)] shadow-lg">
-            {locales.map((nextLocale) => (
-              <DropdownMenuItem
-                key={nextLocale}
-                className="cursor-pointer gap-2"
-                onSelect={(event) => {
-                  event.preventDefault();
-                  switchLocale(nextLocale);
-                }}
-              >
-                <Check
-                  aria-hidden="true"
-                  className={`size-4 ${
-                    nextLocale === locale ? "opacity-100" : "opacity-0"
-                  }`}
-                />
-                {localeLabels[nextLocale]}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-        <DropdownMenuSeparator />
-        <form
-          action={withBasePath("/api/auth/logout")}
-          className="px-1 pb-1"
-          method="post"
+        {adminLinks.length > 0 && <Menu.Divider />}
+        {adminLinks.map(({ href, label, icon: Icon }) => (
+          <Menu.Item
+            key={href}
+            component={Link}
+            href={href}
+            leftSection={<Icon aria-hidden="true" className="size-4" />}
+          >
+            {label}
+          </Menu.Item>
+        ))}
+        <Menu.Divider />
+        <ThemeToggle user={user} />
+        <Menu.Sub
+          opened={languageOpen}
+          onChange={setLanguageOpen}
+          position="left-start"
         >
-          <button
-            className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-[var(--destructive)] transition duration-200 hover:bg-[var(--secondary)] active:translate-y-px"
+          <Menu.Sub.Target>
+            <Menu.Sub.Item
+              leftSection={<Globe aria-hidden="true" className="size-4" />}
+              onClick={() => setLanguageOpen(true)}
+            >
+              {localeLabels[locale as Locale] ?? localeLabels.en}
+            </Menu.Sub.Item>
+          </Menu.Sub.Target>
+          <Menu.Sub.Dropdown className={dropdownClassName}>
+            {locales.map((nextLocale) => (
+              <Menu.Item
+                key={nextLocale}
+                closeMenuOnClick={false}
+                onClick={() => switchLocale(nextLocale)}
+                leftSection={
+                  <Check
+                    aria-hidden="true"
+                    className={
+                      nextLocale === locale ? "size-4" : "size-4 opacity-0"
+                    }
+                  />
+                }
+              >
+                {localeLabels[nextLocale]}
+              </Menu.Item>
+            ))}
+          </Menu.Sub.Dropdown>
+        </Menu.Sub>
+        <Menu.Divider />
+        <form action={withBasePath("/api/auth/logout")} method="post">
+          <Menu.Item
+            className="rounded-md text-destructive"
+            closeMenuOnClick={false}
+            leftSection={<LogOut aria-hidden="true" className="size-4" />}
             type="submit"
           >
-            <LogOut aria-hidden="true" className="size-4" />
             {common("signOut")}
-          </button>
+          </Menu.Item>
         </form>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </Menu.Dropdown>
+    </Menu>
   );
 }
