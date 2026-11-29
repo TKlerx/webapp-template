@@ -46,8 +46,9 @@ export function ThemeToggle({ user }: { user: SessionUser }) {
   return (
     <Menu.Item
       closeMenuOnClick={false}
-      disabled={isPending}
+      data-disabled={isPending}
       onClick={() => {
+        if (isPending) return;
         const previousTheme = theme;
         setTheme(nextTheme);
         startTransition(async () => {

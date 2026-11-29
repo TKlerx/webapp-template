@@ -3,6 +3,7 @@ import { UserMenu } from "@/components/ui/UserMenu";
 import { requireSession } from "@/lib/auth";
 import { getLocale } from "next-intl/server";
 import { Assistant } from "@/components/assistant/Assistant";
+import "@mantine/core/styles/Combobox.layer.css";
 
 export default async function DashboardLayout({
   children,

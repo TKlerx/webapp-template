@@ -33,14 +33,27 @@ test("locale switcher reloads the app with the selected language", async ({
   await expectOnDashboard(page);
 
   const trigger = page.getByRole("button", { name: "Open user menu" });
-  await trigger.press("Enter");
-  const languageMenu = page.getByRole("menuitem", { name: /English/ });
-  await languageMenu.focus();
-  await languageMenu.press("ArrowRight");
+  const accountMenu = page.getByRole("menu", { name: "Open user menu" });
+  const languageMenu = accountMenu.getByRole("menuitem", {
+    name: "English",
+    exact: true,
+    expanded: false,
+  });
+  const english = accountMenu
+    .getByRole("menu")
+    .getByRole("menuitem", { name: "English", exact: true });
   const german = page.getByRole("menuitem", { name: "Deutsch", exact: true });
-  await expect(german).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(trigger).toBeFocused();
+  for (const key of ["Enter", "Space", "ArrowRight"]) {
+    await test.step(`${key} opens the language menu and moves focus into it`, async () => {
+      await trigger.press("Enter");
+      await languageMenu.press(key);
+      await expect(english).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(german).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+    });
+  }
 
   await page.setViewportSize({ width: 390, height: 844 });
   await trigger.tap();

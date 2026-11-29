@@ -46,10 +46,31 @@ test("theme toggle persists across sessions", async ({ page }) => {
     "border-top-left-radius",
     "6px",
   );
-  await darkMode.press("Enter");
+  let releaseSave!: () => void;
+  const save = new Promise<void>((resolve) => {
+    releaseSave = resolve;
+  });
+  await page.route("**/theme", async (route) => {
+    await save;
+    await route.continue();
+  });
+  try {
+    await darkMode.press("Enter");
+    const saving = menu.getByRole("menuitem", { name: "Saving..." });
+    await expect(saving).toBeDisabled();
+    await expect(saving).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(html).toHaveAttribute("data-theme", "dark");
+  } finally {
+    releaseSave();
+  }
   await expect(
-    page.getByRole("menuitem", { name: "Light mode" }),
-  ).toBeVisible();
+    menu.getByRole("menuitem", { name: "Light mode" }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    menu.getByRole("menuitem", { name: "English", exact: true }),
+  ).toBeFocused();
   await expect(menu).toHaveCSS("background-color", /^rgb\(/);
   await expect(html).toHaveAttribute("data-theme", "dark");
   await expect(html).toHaveAttribute("data-mantine-color-scheme", "dark");

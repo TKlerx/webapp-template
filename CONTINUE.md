@@ -7,6 +7,7 @@
 - Spec 024 implementation and convergence are complete in [PR #77](https://github.com/TKlerx/webapp-template/pull/77). The full production Chromium suite on disposable PostgreSQL passed 48 tests. The optional live Azure voice test was skipped and simulated voice coverage passed. All 392 Vitest tests passed. [Validate and Joern passed on implementation commit `8d91149`.](https://github.com/TKlerx/webapp-template/actions/runs/46258648292)
 - Convergence found a gap in Assistant coverage for a non-English locale and saved dark theme. The German locale browser test now persists dark mode, reloads, and verifies the Assistant bounds and composer at 390 px.
 - Full validation found an assertive toast announcement and an active paging admin fixture left behind. The toast now uses the existing polite live region, and the paging test inactivates its admin in teardown. The focused browser rerun passed all three affected cases in order.
+- PR #77 review found two account-menu focus regressions and an oversized Assistant selector chevron on direct dashboard loads. The account menu moves focus into the language submenu on keyboard activation and retains theme item focus during a save. The shared dashboard layout now loads Mantine's Combobox styles.
 
 ## Mantine UI completion plan and tasks (2026-11-29)
 

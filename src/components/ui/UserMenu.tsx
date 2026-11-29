@@ -44,6 +44,10 @@ function getInitials(name: string) {
   );
 }
 
+function focusLanguageOption(option: HTMLButtonElement | null) {
+  option?.focus();
+}
+
 export function UserMenu({
   user,
   locale,
@@ -54,7 +58,9 @@ export function UserMenu({
   const t = useTranslations("nav");
   const common = useTranslations("common");
   const auth = useTranslations("auth");
-  const [languageOpen, setLanguageOpen] = useState(false);
+  const [languageMenu, setLanguageMenu] = useState<
+    null | "open" | "focus-first"
+  >(null);
   const [, startLocaleTransition] = useTransition();
 
   function switchLocale(nextLocale: string) {
@@ -117,7 +123,7 @@ export function UserMenu({
   return (
     <Menu
       classNames={{ item: itemClassName }}
-      onClose={() => setLanguageOpen(false)}
+      onClose={() => setLanguageMenu(null)}
       position="bottom-end"
       returnFocus
       width={256}
@@ -165,14 +171,18 @@ export function UserMenu({
         <Menu.Divider />
         <ThemeToggle user={user} />
         <Menu.Sub
-          opened={languageOpen}
-          onChange={setLanguageOpen}
+          opened={languageMenu !== null}
+          onChange={(opened) =>
+            setLanguageMenu((current) => (opened ? (current ?? "open") : null))
+          }
           position="left-start"
         >
           <Menu.Sub.Target>
             <Menu.Sub.Item
               leftSection={<Globe aria-hidden="true" className="size-4" />}
-              onClick={() => setLanguageOpen(true)}
+              onClick={(event) =>
+                setLanguageMenu(event.detail === 0 ? "focus-first" : "open")
+              }
             >
               {localeLabels[locale as Locale] ?? localeLabels.en}
             </Menu.Sub.Item>
@@ -182,6 +192,11 @@ export function UserMenu({
               <Menu.Item
                 key={nextLocale}
                 closeMenuOnClick={false}
+                ref={
+                  languageMenu === "focus-first" && nextLocale === locales[0]
+                    ? focusLanguageOption
+                    : undefined
+                }
                 onClick={() => switchLocale(nextLocale)}
                 leftSection={
                   <Check

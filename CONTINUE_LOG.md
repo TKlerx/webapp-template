@@ -2238,3 +2238,7 @@ Removed the extra assertive toast role and corrected the paging fixture teardown
 ## 2026-11-29 — Finish Spec 024 verification
 
 The production Chromium suite passed 48 tests with disposable PostgreSQL, including Audit Trail paging and exports and the Users, tokens and Jobs regressions. The live Azure voice test was skipped and the simulated voice tests passed. All 392 Vitest tests passed. [Validate and Joern passed on PR #77 implementation commit `8d91149`.](https://github.com/TKlerx/webapp-template/actions/runs/46258648292) The final convergence review found no remaining work in Spec 024.
+
+## 2026-11-29 — Address PR #77 review findings
+
+Added Chromium regressions for keyboard entry into the language submenu and focus retention during a delayed theme save. Both focus assertions failed on the original build. Fixed both interactions and moved the Mantine Combobox layer into the shared dashboard layout to size the Assistant selector chevron on direct page loads.
