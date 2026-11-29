@@ -62,4 +62,25 @@ test("locale switcher reloads the app with the selected language", async ({
   });
   await openUserMenu(page, "Benutzermenü öffnen");
   await expect(page.getByRole("menuitem", { name: /Deutsch/ })).toBeVisible();
+
+  const themeResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/theme") &&
+      response.request().method() === "PATCH",
+  );
+  await page.getByRole("menuitem", { name: "Dunkelmodus" }).tap();
+  expect((await themeResponse).ok()).toBe(true);
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("html")).toHaveAttribute("lang", "de");
+
+  const assistant = page.getByRole("button", { name: "Assistent öffnen" });
+  await assistant.tap();
+  const dialog = page.getByRole("dialog", { name: "Assistent", exact: true });
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  await expect(
+    dialog.getByRole("textbox", { name: "Nachricht" }),
+  ).toBeEditable();
+  await dialog.getByRole("button", { name: "Assistent schließen" }).tap();
+  await expect(dialog).toBeHidden();
 });

@@ -2226,3 +2226,7 @@ The user authorized implementing and converging Spec 024 while Spec 014 remains 
 ## 2026-11-29 — Complete the Spec 024 component and pagination changes
 
 Ported the account menu, shared actions, toast presentation and Assistant controls. Kept the Radix overlay after the Mantine prototype failed launcher focus restoration. Added bounded, opt-in notification log pagination and a server-backed DataTable. Verified the core workflows locally. Final validation is tracked in T020.
+
+## 2026-11-29 — Close the Assistant locale coverage gap
+
+Convergence added T021 for the German Assistant with a saved dark theme. The browser regression passed at 390 px after reloading the persisted preference.

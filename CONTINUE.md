@@ -5,6 +5,7 @@
 - The user authorized implementing and converging Spec 024 while Spec 014 remains open. The account controls, Assistant controls, and opt-in notification history paging are implemented.
 - Retained Radix Popover for the Assistant overlay. The Mantine prototype closed on Escape but failed to return focus to the launcher. Removed the unused shadcn wrappers and left route-scoped DataTable styles for Audit Trail and Notifications.
 - The 11 shared-control browser cases, focused Assistant and Audit Trail cases, and the corrected paging regression passed on Chromium with disposable PostgreSQL. Voice used simulated provider events. All 392 Vitest tests passed with the repository's Python version on PATH. T020 tracks final validation and PR evidence.
+- Convergence found a gap in Assistant coverage for a non-English locale and saved dark theme. The German locale browser test now persists dark mode, reloads, and verifies the Assistant bounds and composer at 390 px.
 
 ## Mantine UI completion plan and tasks (2026-11-29)
 

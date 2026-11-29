@@ -54,3 +54,7 @@ Tasks with `[P]` may be prepared independently where indicated. All boxes track 
 - Ship US1 as the MVP after T008. T009 → T010 → T011 → T012 follows. Keep the overlay probe separate from the control port so the fallback is viable.
 - After US2, T013 and T014 can run in parallel. T015 → T016 → T017 is the API-to-UI sequence. The browser scenarios in T018 can be drafted after the fixture, with execution after T017.
 - T019 and T020 close the work after all three stories pass. Keep unaffected notification delivery and scope requirements in Spec 014.
+
+## Phase 7: Convergence
+
+- [x] T021 Verify the Mantine Assistant opens in the saved dark theme after switching to German in `tests/e2e/locale-switcher.spec.ts`, per SC-001 (partial).
