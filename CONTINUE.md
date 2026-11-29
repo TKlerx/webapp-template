@@ -1,5 +1,10 @@
 # Continue
 
+## Mantine specification archival (2026-11-29)
+
+- Archived Spec 023 followed by Spec 024 into the consolidated specification and changelog. The notification log has one user story covering filtering and paging. Shared migration requirements retain their existing IDs, and the Assistant exception and opt-in notification paging contract have source references.
+- The source feature folders remain in place. Spec 014 remains open in `ACTIVE_SPECS.md`.
+
 ## Mantine UI completion implementation (2026-11-29)
 
 - The user authorized implementing and converging Spec 024 while Spec 014 remains open. The account controls, Assistant controls, and opt-in notification history paging are implemented.

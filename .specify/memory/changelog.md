@@ -2,6 +2,38 @@
 
 ## Merged Features Log
 
+### Mantine UI Completion — archived 2026-11-29
+
+**Branch:** codex/mantine-ui-completion
+**Spec:** [specs/024-mantine-ui-completion/spec.md](../../specs/024-mantine-ui-completion/spec.md)
+
+**What was added:**
+
+- Ported the account menu, shared actions, toast presentation, and Assistant controls. Retained the specialized Assistant overlay for keyboard focus restoration.
+- Added server-paged notification history with preserved filters, stable ordering, page-scoped counts, and compatible unpaged API calls. Preserved Audit Trail interactions and exports and removed unused legacy UI wrappers.
+
+**New Components:**
+
+- Notifications DataTable and its keyboard-aware pager, with a shared 50-row query for the API and initial server-rendered view.
+
+**Tasks Completed:** 23/23 tasks
+
+### Mantine UI Migration — archived 2026-11-29
+
+**Branch:** codex/mantine-migration-plan
+**Spec:** [specs/023-mantine-migration/spec.md](../../specs/023-mantine-migration/spec.md)
+
+**What was added:**
+
+- Aligned the rendered and native control themes with the saved preference, and made independently editable notification settings and user rows recover from failed saves.
+- Migrated Notifications, Audit Trail, Users, Jobs, Ops Health, tokens, auth, and Teams controls while retaining the existing role and API contracts.
+
+**New Components:**
+
+- Mantine controls for the migrated workflows, with route-scoped styles and provider-free Teams browser coverage.
+
+**Tasks Completed:** 24/24 tasks
+
 ### PostgreSQL-only Database Support — archived 2026-10-15
 
 **Branch:** Not specified in current plan.md

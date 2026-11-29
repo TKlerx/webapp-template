@@ -2244,3 +2244,7 @@ The production Chromium suite passed 48 tests with disposable PostgreSQL, includ
 Added Chromium regressions for keyboard entry into the language submenu and focus retention during a delayed theme save. Both focus assertions failed on the original build. Fixed both interactions and moved the Mantine Combobox layer into the shared dashboard layout to size the Assistant selector chevron on direct page loads.
 
 The locale test waits for the menu to open and close between keyboard inputs. The updated locale and theme tests passed in production Chromium, and the Assistant chevron measured 18 px on a direct dashboard load at 390 px.
+
+## 2026-11-29 — Archive the Mantine specifications
+
+Archived Spec 023, then Spec 024, with specification and changelog scope. Folded equivalent workflow stories and requirements while retaining existing IDs. Recorded the Assistant overlay exception and notification history paging contract with their original sources. Spec 014 remains open.
