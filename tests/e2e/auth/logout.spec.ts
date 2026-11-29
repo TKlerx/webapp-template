@@ -23,6 +23,6 @@ test("authenticated user can sign out and returns to login", async ({
   await expectOnDashboard(page);
 
   await openUserMenu(page);
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await page.waitForURL(new RegExp(`${appBasePath}/login$`));
 });

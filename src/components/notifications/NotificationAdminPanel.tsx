@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Badge, Button, Checkbox, NativeSelect, Table } from "@mantine/core";
+import { Badge, Button, Checkbox, NativeSelect } from "@mantine/core";
+import { DataTable } from "mantine-datatable";
 import { useTranslations } from "next-intl";
 import { withBasePath } from "@/lib/base-path";
 import { useToast } from "@/components/ui/Toast";
@@ -40,64 +41,104 @@ const LOG_STATUSES = [
   "BOUNCED",
 ];
 
+type NotificationPage = {
+  notifications: NotificationLogRow[];
+  page: number;
+  limit: number;
+  total: number;
+};
+
+type LogQuery = { eventType: string; status: string; page: number };
+
+const initialQuery: LogQuery = {
+  eventType: ALL_FILTER,
+  status: ALL_FILTER,
+  page: 1,
+};
+
+type LogState =
+  | { status: "ready" | "loading" | "error" }
+  | { status: "out-of-range"; lastPage: number };
+
 export function NotificationAdminPanel({
   initialConfigs,
-  initialNotifications,
+  initialPage,
 }: {
   initialConfigs: NotificationConfig[];
-  initialNotifications: NotificationLogRow[];
+  initialPage: NotificationPage;
 }) {
   const t = useTranslations("notifications");
   const { pushToast } = useToast();
   const [configs, setConfigs] = useState(initialConfigs);
-  const [notifications, setNotifications] = useState(initialNotifications);
-  const [eventTypeFilter, setEventTypeFilter] = useState(ALL_FILTER);
-  const [statusFilter, setStatusFilter] = useState(ALL_FILTER);
-  const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState(false);
+  const [query, setQuery] = useState(initialQuery);
+  const [result, setResult] = useState({
+    query: initialQuery,
+    data: initialPage,
+  });
+  const [logState, setLogState] = useState<LogState>({ status: "ready" });
   const pendingSaves = useRef(new Set<string>());
   const [busyEventTypes, setBusyEventTypes] = useState(new Set<string>());
   const latestLogRequest = useRef(0);
+  const logHeading = useRef<HTMLHeadingElement>(null);
 
-  async function refreshNotifications(
-    nextEventType = eventTypeFilter,
-    nextStatus = statusFilter,
-  ) {
+  const sameFilters =
+    result.query.eventType === query.eventType &&
+    result.query.status === query.status;
+  const notifications = sameFilters ? result.data.notifications : [];
+  const totalPages = Math.max(
+    1,
+    Math.ceil(result.data.total / result.data.limit),
+  );
+  const loading = logState.status === "loading";
+  const canGoPrevious = logState.status === "ready" && result.data.page > 1;
+  const canGoNext =
+    logState.status === "ready" && result.data.page < totalPages;
+
+  async function refreshNotifications(nextQuery: LogQuery) {
     const requestId = ++latestLogRequest.current;
-    setLoading(true);
-    setLoadError(false);
-    setNotifications([]);
+    setQuery(nextQuery);
+    setLogState({ status: "loading" });
     try {
-      const params = new URLSearchParams();
-      if (nextEventType !== ALL_FILTER) {
-        params.set("eventType", nextEventType);
-      }
-      if (nextStatus !== ALL_FILTER) {
-        params.set("status", nextStatus);
-      }
+      const params = new URLSearchParams({ page: String(nextQuery.page) });
+      if (nextQuery.eventType !== ALL_FILTER)
+        params.set("eventType", nextQuery.eventType);
+      if (nextQuery.status !== ALL_FILTER)
+        params.set("status", nextQuery.status);
 
-      const suffix = params.toString();
       const response = await fetch(
-        withBasePath(`/api/notifications${suffix ? `?${suffix}` : ""}`),
+        withBasePath(`/api/notifications?${params}`),
       );
-      const payload = (await response.json().catch(() => null)) as {
-        error?: string;
-        notifications?: NotificationLogRow[];
-      } | null;
-
+      const payload = (await response.json()) as NotificationPage | null;
       if (requestId !== latestLogRequest.current) return;
-
-      if (!response.ok || !Array.isArray(payload?.notifications)) {
-        setLoadError(true);
+      if (
+        !response.ok ||
+        !Array.isArray(payload?.notifications) ||
+        payload.page !== nextQuery.page ||
+        !Number.isSafeInteger(payload.limit) ||
+        payload.limit < 1 ||
+        !Number.isSafeInteger(payload.total) ||
+        payload.total < 0
+      ) {
+        setLogState({ status: "error" });
         return;
       }
 
-      setNotifications(payload.notifications);
+      const lastPage = Math.max(1, Math.ceil(payload.total / payload.limit));
+      if (payload.page > lastPage) {
+        setLogState({ status: "out-of-range", lastPage });
+        return;
+      }
+      setResult({ query: nextQuery, data: payload });
+      setLogState({ status: "ready" });
     } catch {
-      if (requestId === latestLogRequest.current) setLoadError(true);
-    } finally {
-      if (requestId === latestLogRequest.current) setLoading(false);
+      if (requestId === latestLogRequest.current)
+        setLogState({ status: "error" });
     }
+  }
+
+  function recoverLog(nextQuery: LogQuery) {
+    logHeading.current?.focus();
+    void refreshNotifications(nextQuery);
   }
 
   async function toggleConfig(config: NotificationConfig, enabled: boolean) {
@@ -205,7 +246,13 @@ export function NotificationAdminPanel({
       <section className="space-y-4">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <h2 className="text-xl font-semibold">{t("logTitle")}</h2>
+            <h2
+              ref={logHeading}
+              tabIndex={-1}
+              className="text-xl font-semibold focus-visible:outline-ring"
+            >
+              {t("logTitle")}
+            </h2>
             <p className="mt-1 text-sm text-[var(--muted-foreground)]">
               {t("logDescription")}
             </p>
@@ -215,10 +262,13 @@ export function NotificationAdminPanel({
               label={t("eventFilter")}
               onChange={(event) => {
                 const value = event.currentTarget.value;
-                setEventTypeFilter(value);
-                void refreshNotifications(value, statusFilter);
+                void refreshNotifications({
+                  ...query,
+                  eventType: value,
+                  page: 1,
+                });
               }}
-              value={eventTypeFilter}
+              value={query.eventType}
               data={[
                 { value: ALL_FILTER, label: t("allEvents") },
                 ...configs.map(({ eventType }) => ({
@@ -232,10 +282,9 @@ export function NotificationAdminPanel({
               label={t("statusFilter")}
               onChange={(event) => {
                 const value = event.currentTarget.value;
-                setStatusFilter(value);
-                void refreshNotifications(eventTypeFilter, value);
+                void refreshNotifications({ ...query, status: value, page: 1 });
               }}
-              value={statusFilter}
+              value={query.status}
               data={[
                 { value: ALL_FILTER, label: t("allStatuses") },
                 ...LOG_STATUSES.map((status) => ({
@@ -247,103 +296,190 @@ export function NotificationAdminPanel({
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <SummaryCard label={t("summaryQueued")} value={summary.queued} />
-          <SummaryCard label={t("summarySent")} value={summary.sent} />
-          <SummaryCard label={t("summaryFailed")} value={summary.failed} />
-        </div>
-
-        {loadError ? (
-          <div className="space-y-2">
-            <p role="alert">{t("loadFailed")}</p>
-            <Button
-              type="button"
-              onClick={() => void refreshNotifications()}
-              variant="default"
+        {sameFilters && (
+          <>
+            <p className="text-sm text-muted-foreground">{t("pageSummary")}</p>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <SummaryCard label={t("summaryQueued")} value={summary.queued} />
+              <SummaryCard label={t("summarySent")} value={summary.sent} />
+              <SummaryCard label={t("summaryFailed")} value={summary.failed} />
+            </div>
+            <nav
+              aria-label={t("paginationLabel")}
+              className="flex flex-wrap items-center gap-2"
             >
-              {t("retry")}
-            </Button>
-          </div>
-        ) : loading ? null : notifications.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-[var(--border)] bg-[var(--panel)] p-6 text-sm text-[var(--muted-foreground)]">
-            {t("empty")}
-          </div>
-        ) : (
-          <Table.ScrollContainer
-            aria-label={t("logTitle")}
-            className="rounded-lg border border-[var(--border)]"
-            minWidth={760}
-            role="region"
-            tabIndex={0}
-            type="native"
-          >
-            <Table aria-label={t("logTitle")}>
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>{t("createdAtLabel")}</Table.Th>
-                  <Table.Th>{t("eventLabel")}</Table.Th>
-                  <Table.Th>{t("recipientLabel")}</Table.Th>
-                  <Table.Th>{t("statusLabel")}</Table.Th>
-                  <Table.Th>{t("subjectLabel")}</Table.Th>
-                  <Table.Th>{t("detailsLabel")}</Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {notifications.map((notification) => (
-                  <Table.Tr key={notification.id}>
-                    <Table.Td>{formatDate(notification.createdAt)}</Table.Td>
-                    <Table.Td>
-                      <div className="font-medium">
-                        {t(`eventTypes.${notification.eventType}`)}
-                      </div>
-                      <div className="font-mono text-xs text-[var(--muted-foreground)]">
-                        {notification.eventType}
-                      </div>
-                    </Table.Td>
-                    <Table.Td>
-                      <div>{notification.recipientEmail}</div>
-                      <div className="text-xs text-[var(--muted-foreground)]">
-                        {t("localeValue", { locale: notification.locale })}
-                      </div>
-                    </Table.Td>
-                    <Table.Td>
-                      <Badge variant="light">
-                        {t(`statuses.${notification.status}`)}
-                      </Badge>
-                    </Table.Td>
-                    <Table.Td className="max-w-[20rem] truncate">
-                      {notification.subject}
-                    </Table.Td>
-                    <Table.Td>
-                      <div className="text-xs text-[var(--muted-foreground)]">
-                        {notification.sentAt
-                          ? t("sentAtValue", {
-                              value: formatDate(notification.sentAt),
-                            })
-                          : t("notSentYet")}
-                      </div>
-                      <div className="mt-1 text-xs text-[var(--muted-foreground)]">
-                        {t("retryCountValue", {
-                          count: notification.retryCount,
-                        })}
-                      </div>
-                      {notification.lastError ? (
-                        <div className="mt-1 max-w-[18rem] text-xs text-rose-700 dark:text-rose-300">
-                          {notification.lastError}
-                        </div>
-                      ) : null}
-                    </Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          </Table.ScrollContainer>
+              <Button
+                type="button"
+                variant="default"
+                aria-disabled={!canGoPrevious}
+                className="aria-disabled:opacity-60"
+                onClick={() => {
+                  if (canGoPrevious)
+                    void refreshNotifications({
+                      ...query,
+                      page: result.data.page - 1,
+                    });
+                }}
+              >
+                {t("previousPage")}
+              </Button>
+              <span role="status">
+                {t("pageIndicator", {
+                  page: result.data.page,
+                  total: totalPages,
+                })}
+              </span>
+              <Button
+                type="button"
+                variant="default"
+                aria-disabled={!canGoNext}
+                className="aria-disabled:opacity-60"
+                onClick={() => {
+                  if (canGoNext)
+                    void refreshNotifications({
+                      ...query,
+                      page: result.data.page + 1,
+                    });
+                }}
+              >
+                {t("nextPage")}
+              </Button>
+            </nav>
+          </>
         )}
 
-        {loading ? (
-          <p className="text-sm text-[var(--muted-foreground)]" role="status">
+        {logState.status === "error" && (
+          <div className="space-y-2">
+            <p role="alert">{t("loadFailed")}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="default"
+                onClick={() => recoverLog(query)}
+              >
+                {t("retry")}
+              </Button>
+              {(!sameFilters || query.page !== result.query.page) && (
+                <Button
+                  type="button"
+                  variant="default"
+                  onClick={() => recoverLog(result.query)}
+                >
+                  {t("returnToResults")}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+        {logState.status === "out-of-range" && (
+          <div className="space-y-2">
+            <p role="alert">{t("pageUnavailable")}</p>
+            <Button
+              type="button"
+              variant="default"
+              onClick={() => recoverLog({ ...query, page: logState.lastPage })}
+            >
+              {t("returnToPage", { page: logState.lastPage })}
+            </Button>
+          </div>
+        )}
+
+        {loading && (
+          <p className="text-sm text-muted-foreground" role="status">
             {t("loading")}
           </p>
+        )}
+
+        {notifications.length > 0 ? (
+          <DataTable
+            aria-label={t("logTitle")}
+            aria-busy={loading}
+            backgroundColor="var(--panel)"
+            borderColor="var(--border)"
+            borderRadius="md"
+            withTableBorder
+            classNames={{ table: "min-w-[760px]" }}
+            records={notifications}
+            scrollAreaProps={{
+              viewportProps: {
+                role: "region",
+                "aria-label": t("logTitle"),
+                tabIndex: 0,
+                className:
+                  "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              },
+            }}
+            columns={[
+              {
+                accessor: "createdAt",
+                title: t("createdAtLabel"),
+                render: ({ createdAt }) => formatDate(createdAt),
+              },
+              {
+                accessor: "eventType",
+                title: t("eventLabel"),
+                render: ({ eventType }) => (
+                  <>
+                    <div className="font-medium">
+                      {t(`eventTypes.${eventType}`)}
+                    </div>
+                    <div className="font-mono text-xs text-muted-foreground">
+                      {eventType}
+                    </div>
+                  </>
+                ),
+              },
+              {
+                accessor: "recipientEmail",
+                title: t("recipientLabel"),
+                render: ({ recipientEmail, locale }) => (
+                  <>
+                    <div className="wrap-anywhere">{recipientEmail}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {t("localeValue", { locale })}
+                    </div>
+                  </>
+                ),
+              },
+              {
+                accessor: "status",
+                title: t("statusLabel"),
+                render: ({ status }) => (
+                  <Badge variant="light">{t(`statuses.${status}`)}</Badge>
+                ),
+              },
+              {
+                accessor: "subject",
+                title: t("subjectLabel"),
+                cellsClassName: "max-w-[20rem] wrap-anywhere",
+              },
+              {
+                accessor: "details",
+                title: t("detailsLabel"),
+                render: ({ sentAt, retryCount, lastError }) => (
+                  <>
+                    <div className="text-xs text-muted-foreground">
+                      {sentAt
+                        ? t("sentAtValue", { value: formatDate(sentAt) })
+                        : t("notSentYet")}
+                    </div>
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      {t("retryCountValue", { count: retryCount })}
+                    </div>
+                    {lastError && (
+                      <div className="mt-1 max-w-[18rem] wrap-anywhere text-xs text-rose-700 dark:text-rose-300">
+                        {lastError}
+                      </div>
+                    )}
+                  </>
+                ),
+              },
+            ]}
+          />
+        ) : logState.status === "ready" ? (
+          <div className="rounded-lg border border-dashed border-border bg-panel p-6 text-sm text-muted-foreground">
+            {t("empty")}
+          </div>
         ) : null}
       </section>
     </div>

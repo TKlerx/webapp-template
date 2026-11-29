@@ -1,5 +1,22 @@
 # Continue
 
+## Mantine UI completion implementation (2026-11-29)
+
+- The user authorized implementing and converging Spec 024 while Spec 014 remains open. The account controls, Assistant controls, and opt-in notification history paging are implemented.
+- Retained Radix Popover for the Assistant overlay. The Mantine prototype closed on Escape but failed to return focus to the launcher. Removed the unused shadcn wrappers and left route-scoped DataTable styles for Audit Trail and Notifications.
+- Spec 024 implementation and convergence are complete in [PR #77](https://github.com/TKlerx/webapp-template/pull/77). The full production Chromium suite on disposable PostgreSQL passed 48 tests. The optional live Azure voice test was skipped and simulated voice coverage passed. All 392 Vitest tests passed. [Validate and Joern passed on implementation commit `8d91149`.](https://github.com/TKlerx/webapp-template/actions/runs/46258648292)
+- Convergence found a gap in Assistant coverage for a non-English locale and saved dark theme. The German locale browser test now persists dark mode, reloads, and verifies the Assistant bounds and composer at 390 px.
+- Full validation found an assertive toast announcement and an active paging admin fixture left behind. The toast now uses the existing polite live region, and the paging test inactivates its admin in teardown. The focused browser rerun passed all three affected cases in order.
+- PR #77 review found two account-menu focus regressions and an oversized Assistant selector chevron on direct dashboard loads. The account menu moves focus into the language submenu on keyboard activation and retains theme item focus during a save. The shared dashboard layout now loads Mantine's Combobox styles.
+
+## Mantine UI completion plan and tasks (2026-11-29)
+
+- [Spec 024's plan](specs/024-mantine-ui-completion/plan.md) and [20 tasks](specs/024-mantine-ui-completion/tasks.md) order the remaining control ports and define an opt-in 50-row notification history contract. Start with the account menu and shared controls after implementation sequencing is confirmed. Spec 014 is still open.
+
+## Mantine UI completion draft (2026-11-28)
+
+- [Spec 024](specs/024-mantine-ui-completion/spec.md) inventories the remaining controls and recommends Mantine DataTable for the Notifications log with bounded server-side paging. Audit Trail already uses it. Spec 014 remains open.
+
 ## Test design and TDD guidance (2026-11-28)
 
 - Added guidance to test-design-review on deriving expected values independently, using test doubles at external boundaries, and working through one observable behavior at a time during test-first development.

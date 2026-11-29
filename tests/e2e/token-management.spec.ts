@@ -154,7 +154,7 @@ test("token pages stay usable on mobile and in dark mode", async ({ page }) => {
   await expectOnDashboard(page);
 
   await openUserMenu(page);
-  await page.getByRole("button", { name: "Dark mode" }).click();
+  await page.getByRole("menuitem", { name: "Dark mode" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
   await page.goto(`${appBasePath}/settings/tokens`);

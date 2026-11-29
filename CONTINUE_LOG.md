@@ -2210,3 +2210,37 @@ Moved the Mantine launcher into the shared mobile dashboard header. The Notifica
 ## 2026-11-28 — Fold TDD guidance into test-design-review
 
 Compared the standalone TDD skill with the project’s existing testing guidance. Brought the independent expected-value example, boundary-mocking guidance, and test-first workflow into the existing skill.
+
+## 2026-11-28 — Specify the remaining Mantine migration
+
+Drafted Spec 024 for the account menu, Assistant controls, remaining actions and feedback, and paged notification history. Recorded where core Mantine Table is sufficient and preserved Spec 023 as the completed migration baseline.
+
+## 2026-11-29 — Plan and task the remaining Mantine migration
+
+Added the implementation plan, research, data model, paged notification log contract, validation guide, and 20 ordered tasks. Kept the Assistant overlay conditional on parity and documented the requirement to confirm sequencing while Spec 014 remains open.
+
+## 2026-11-29 — Start Spec 024 implementation
+
+The user authorized implementing and converging Spec 024 while Spec 014 remains open.
+
+## 2026-11-29 — Complete the Spec 024 component and pagination changes
+
+Ported the account menu, shared actions, toast presentation and Assistant controls. Kept the Radix overlay after the Mantine prototype failed launcher focus restoration. Added bounded, opt-in notification log pagination and a server-backed DataTable. Verified the core workflows locally. Final validation is tracked in T020.
+
+## 2026-11-29 — Close the Assistant locale coverage gap
+
+Convergence added T021 for the German Assistant with a saved dark theme. The browser regression passed at 390 px after reloading the persisted preference.
+
+## 2026-11-29 — Resolve the full-suite convergence findings
+
+Removed the extra assertive toast role and corrected the paging fixture teardown. Failed-login focus, notification paging, and last-admin protection passed together on the repaired production build.
+
+## 2026-11-29 — Finish Spec 024 verification
+
+The production Chromium suite passed 48 tests with disposable PostgreSQL, including Audit Trail paging and exports and the Users, tokens and Jobs regressions. The live Azure voice test was skipped and the simulated voice tests passed. All 392 Vitest tests passed. [Validate and Joern passed on PR #77 implementation commit `8d91149`.](https://github.com/TKlerx/webapp-template/actions/runs/46258648292) The final convergence review found no remaining work in Spec 024.
+
+## 2026-11-29 — Address PR #77 review findings
+
+Added Chromium regressions for keyboard entry into the language submenu and focus retention during a delayed theme save. Both focus assertions failed on the original build. Fixed both interactions and moved the Mantine Combobox layer into the shared dashboard layout to size the Assistant selector chevron on direct page loads.
+
+The locale test waits for the menu to open and close between keyboard inputs. The updated locale and theme tests passed in production Chromium, and the Assistant chevron measured 18 px on a direct dashboard load at 390 px.

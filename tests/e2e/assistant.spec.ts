@@ -7,6 +7,8 @@ import {
 } from "./helpers/auth";
 import { seedLocalUser } from "./helpers/db";
 
+test.use({ hasTouch: true });
+
 type LiveVoiceWindow = Window & {
   assistantLive: {
     emit: (event: object) => void;
@@ -59,9 +61,36 @@ test("assistant opens on the dashboard and retains conversation while navigating
   });
   await loginWithPassword(page, "assistant-test@example.com", "TestPass123!");
   await expectOnDashboard(page);
-  await page
-    .getByRole("button", { name: "Open assistant", exact: true })
-    .click();
+  const launcher = page.getByRole("button", {
+    name: "Open assistant",
+    exact: true,
+  });
+  const panel = page.getByRole("dialog", { name: "Assistant", exact: true });
+  const close = panel.getByRole("button", { name: "Close assistant" });
+  await launcher.press("Enter");
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(launcher).toBeFocused();
+
+  const desktop = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await launcher.tap();
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  await close.tap();
+  await expect(panel).toBeHidden();
+  await page.setViewportSize(desktop);
+
+  await launcher.click();
+  await page.getByRole("heading", { name: /welcome back/i }).click();
+  await expect(panel).toBeVisible();
+  await launcher.focus();
+  await expect(launcher).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(launcher).toBeFocused();
+
+  await launcher.click();
   await page
     .getByRole("button", { name: "New conversation", exact: true })
     .click();
@@ -83,6 +112,7 @@ test("assistant opens on the dashboard and retains conversation while navigating
   await page
     .getByRole("button", { name: "Close assistant", exact: true })
     .click();
+  await expect(launcher).toBeFocused();
   await page
     .getByRole("button", { name: "Open assistant", exact: true })
     .click();

@@ -445,7 +445,54 @@ async function main() {
   }
 }
 
-main()
+async function runOperation() {
+  switch (process.argv[2]) {
+    case "seedNotificationPageFixture": {
+      const prefix = await readJson<string>();
+      const eventIds = await prisma.$transaction(async (db) => {
+        const [matching, other] = await Promise.all([
+          db.notificationEvent.create({ data: { eventType: "ROLE_CHANGED" } }),
+          db.notificationEvent.create({ data: { eventType: "USER_CREATED" } }),
+        ]);
+        const shared = {
+          eventId: matching.id,
+          recipientEmail: "paging@example.com",
+          bodyText: "Page fixture",
+          status: NotificationStatus.BOUNCED,
+          createdAt: new Date("2026-01-01T00:00:00Z"),
+        };
+        await db.notification.createMany({
+          data: [
+            ...Array.from({ length: 51 }, (_, index) => {
+              const number = String(index + 1).padStart(2, "0");
+              return {
+                ...shared,
+                id: `${prefix}-${number}`,
+                subject: `Paging record ${number}`,
+              };
+            }),
+            { ...shared, eventId: other.id, subject: "Different event" },
+            { ...shared, status: "SENT", subject: "Different status" },
+          ],
+        });
+        return [matching.id, other.id];
+      });
+      process.stdout.write(JSON.stringify(eventIds));
+      break;
+    }
+    case "deleteNotificationPageFixture": {
+      const eventIds = await readJson<string[]>();
+      await prisma.notificationEvent.deleteMany({
+        where: { id: { in: eventIds } },
+      });
+      break;
+    }
+    default:
+      return main();
+  }
+}
+
+runOperation()
   .catch((error) => {
     console.error(error);
     process.exitCode = 1;

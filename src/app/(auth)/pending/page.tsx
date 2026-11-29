@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui/Button";
+import { Button } from "@mantine/core";
 import { withBasePath } from "@/lib/base-path";
 import { getTranslations } from "next-intl/server";
 
@@ -23,7 +23,7 @@ export default async function PendingPage() {
           className="mt-8"
           method="post"
         >
-          <Button type="submit" variant="secondary">
+          <Button type="submit" variant="default">
             {tCommon("signOut")}
           </Button>
         </form>

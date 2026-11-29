@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { NotificationAdminPanel } from "@/components/notifications/NotificationAdminPanel";
 import { requireSession } from "@/lib/auth";
 import {
-  listNotificationLog,
+  listNotificationLogPage,
   listNotificationTypeConfigurations,
 } from "@/services/notifications/admin";
 import { Role } from "../../../../../generated/prisma/enums";
@@ -17,9 +17,9 @@ export default async function AdminNotificationsPage() {
     redirect("/dashboard");
   }
 
-  const [configs, notifications] = await Promise.all([
+  const [configs, logPage] = await Promise.all([
     listNotificationTypeConfigurations(),
-    listNotificationLog(),
+    listNotificationLogPage(1),
   ]);
 
   return (
@@ -35,10 +35,7 @@ export default async function AdminNotificationsPage() {
           {t("description")}
         </p>
       </div>
-      <NotificationAdminPanel
-        initialConfigs={configs}
-        initialNotifications={notifications}
-      />
+      <NotificationAdminPanel initialConfigs={configs} initialPage={logPage} />
     </div>
   );
 }

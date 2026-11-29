@@ -1,7 +1,9 @@
 import { requireApiUserWithRoles } from "@/lib/route-auth";
 import {
   listNotificationLog,
+  listNotificationLogPage,
   parseNotificationEventType,
+  parseNotificationPage,
   parseNotificationStatus,
 } from "@/services/notifications/admin";
 import { Role } from "../../../../generated/prisma/enums";
@@ -25,10 +27,17 @@ export async function GET(request: Request) {
     return parsedStatus.error;
   }
 
-  const notifications = await listNotificationLog({
+  const parsedPage = parseNotificationPage(url.searchParams.getAll("page"));
+  if ("error" in parsedPage) return parsedPage.error;
+
+  const filters = {
     eventType: parsedEventType.eventType,
     status: parsedStatus.status,
-  });
-
-  return Response.json({ notifications });
+  };
+  if (parsedPage.page !== null) {
+    return Response.json(
+      await listNotificationLogPage(parsedPage.page, filters),
+    );
+  }
+  return Response.json({ notifications: await listNotificationLog(filters) });
 }
