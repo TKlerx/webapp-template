@@ -4,7 +4,7 @@
 
 - The user authorized implementing and converging Spec 024 while Spec 014 remains open. The account controls, Assistant controls, and opt-in notification history paging are implemented.
 - Retained Radix Popover for the Assistant overlay. The Mantine prototype closed on Escape but failed to return focus to the launcher. Removed the unused shadcn wrappers and left route-scoped DataTable styles for Audit Trail and Notifications.
-- The 11 shared-control browser cases, focused Assistant and Audit Trail cases, and the corrected paging regression passed on Chromium with disposable PostgreSQL. Voice used simulated provider events. All 392 Vitest tests passed with the repository's Python version on PATH. T020 tracks final validation and PR evidence.
+- Spec 024 implementation and convergence are complete in [PR #77](https://github.com/TKlerx/webapp-template/pull/77). The full production Chromium suite on disposable PostgreSQL passed 48 tests. The optional live Azure voice test was skipped and simulated voice coverage passed. All 392 Vitest tests passed. [Validate and Joern passed on implementation commit `8d91149`.](https://github.com/TKlerx/webapp-template/actions/runs/46258648292)
 - Convergence found a gap in Assistant coverage for a non-English locale and saved dark theme. The German locale browser test now persists dark mode, reloads, and verifies the Assistant bounds and composer at 390 px.
 - Full validation found an assertive toast announcement and an active paging admin fixture left behind. The toast now uses the existing polite live region, and the paging test inactivates its admin in teardown. The focused browser rerun passed all three affected cases in order.
 

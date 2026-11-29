@@ -46,7 +46,7 @@ Tasks with `[P]` may be prepared independently where indicated. All boxes track 
 ## Final phase — Cleanup and verification
 
 - [x] T019 After T008, T012 and T018, remove unused first-party wrappers from `src/components/shadcn/` and `src/components/ui/` and obsolete direct dependencies from `package.json` and `pnpm-lock.yaml` only after confirming no consumers. Record any remaining exception in `specs/024-mantine-ui-completion/research.md`. Confirm CSS remains route-scoped using the production output.
-- [ ] T020 Verify Audit Trail paging, focus and CSV/PDF exports in `tests/e2e/audit-trail.spec.ts`. Verify Users, token management and Jobs with the browser files in [quickstart.md](quickstart.md). Run the full production browser suite and repository validation after T019. Record results and provider coverage limits in `CONTINUE.md` and `CONTINUE_LOG.md`, and confirm Validate and Joern at the final PR head.
+- [x] T020 Verify Audit Trail paging, focus and CSV/PDF exports in `tests/e2e/audit-trail.spec.ts`. Verify Users, token management and Jobs with the browser files in [quickstart.md](quickstart.md). Run the full production browser suite and repository validation after T019. Record results and provider coverage limits in `CONTINUE.md` and `CONTINUE_LOG.md`, and confirm Validate and Joern at the final PR head.
 
 ## Dependencies and implementation strategy
 
