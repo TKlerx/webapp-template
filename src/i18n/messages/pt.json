@@ -309,6 +309,15 @@
     "allUsers": "All users"
   },
   "notifications": {
+    "recipients": "Destinatários",
+    "affectedUser": "Utilizador afetado",
+    "actingAdministrator": "Administrador que fez a alteração",
+    "recipientRulesSaved": "Regras de destinatários guardadas",
+    "scopedLogDescription": "Consulte o histórico de notificações do seu âmbito.",
+    "lookupId": "ID da notificação",
+    "findNotification": "Procurar notificação",
+    "clearLookup": "Limpar pesquisa",
+    "mailboxAuthenticationFailed": "A autenticação da caixa de correio falhou. Verifique as credenciais do Microsoft Graph e as permissões da caixa de correio do worker.",
     "pageSummary": "Contagens por estado nesta página",
     "paginationLabel": "Páginas do registro de notificações",
     "previousPage": "Anterior",

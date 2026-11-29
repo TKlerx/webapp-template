@@ -1,5 +1,16 @@
 # Continue
 
+## Shared mailbox notification implementation (2026-11-29)
+
+- Spec 014 on `codex/spec-014-notifications` now queues first-time Azure SSO and scope-assignment notifications. The worker records each attempt and uses exponential backoff with at most three attempts, provider-aware pacing, and a platform-admin alert for mailbox authentication failures.
+- Platform admins can configure recipients. Scope admins can read attributed records within their assigned scopes. Known notification IDs can be found directly, and `MAIL_POLL_INTERVAL_SECONDS` enables scheduled mailbox polling.
+- Keep Spec 014 open. T038 tracks the remaining delivery and intake measurements for an authorized Microsoft 365 mailbox. T032 follows T038. See the [completion review](specs/014-shared-mailbox-notifications/completion-review.md).
+
+## Shared mailbox notification plan refresh (2026-11-29)
+
+- Reviewed Spec 014 against `main` at `44a124d` and updated its [plan](specs/014-shared-mailbox-notifications/plan.md) and [tasks](specs/014-shared-mailbox-notifications/tasks.md). T039–T042 track first-time Azure SSO notifications, exponential retries capped at three attempts, per-attempt delivery records, and the three-click log lookup.
+- Scope-assignment notifications, per-event recipient rules, scoped history, and automatic mailbox polling remain open. The review passed 34 focused Vitest tests and 24 worker tests on disposable PostgreSQL. Live mailbox outcomes and timing still need evidence before closure.
+
 ## Mantine specification archival (2026-11-29)
 
 - Archived Spec 023 followed by Spec 024 into the consolidated specification and changelog. The notification log has one user story covering filtering and paging. Shared migration requirements retain their existing IDs, and the Assistant exception and opt-in notification paging contract have source references.

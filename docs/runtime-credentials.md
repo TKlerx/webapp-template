@@ -33,6 +33,7 @@ This document maps sensitive runtime settings to the process that should receive
 | `GRAPH_TENANT_ID`                      | worker            | Graph mail tenant                                             | Worker runtime                                    |           |
 | `MAIL_PROVIDER`                        | worker            | Selects worker mail provider                                  | Worker runtime                                    |           |
 | `MAIL_DEFAULT_MAILBOX`                 | worker            | Shared mailbox used by worker mail jobs                       | Worker runtime                                    |           |
+| `MAIL_POLL_INTERVAL_SECONDS`           | worker            | Automatic mailbox polling cadence, with zero disabling it     | Worker runtime                                    |           |
 | `TEAMS_ENABLED`                        | shared-exception  | Enables Teams UI controls and worker execution                | App and worker runtimes                           | EX-002    |
 | `TEAMS_POLL_INTERVAL_SECONDS`          | worker            | Worker Teams polling cadence                                  | Worker runtime                                    |           |
 | `WORKER_POLL_INTERVAL_SECONDS`         | worker            | Worker job polling cadence                                    | Worker runtime                                    |           |

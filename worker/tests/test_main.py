@@ -439,6 +439,109 @@ class WorkerTests(unittest.TestCase):
                     connection.execute('UPDATE "BackgroundJob" SET "availableAt" = NOW() WHERE id = %s', (job.id,))
         self.assertEqual(store._retry_delay_seconds(2, "notification_delivery"), 30)
 
+    def test_notification_retries_are_exponential_and_capped_at_three(self) -> None:
+        self._insert_job("mail-retry", "notification_delivery", {})
+        store = self._make_store(max_attempts=9, retry_backoff_seconds=15)
+        self.assertEqual(store._retry_delay_seconds(3, "notification_delivery"), 60)
+        for attempt in range(1, 4):
+            job = store.claim_next_job()
+            assert job is not None
+            self.assertEqual(job.attempt_count, attempt)
+            if attempt == 3:
+                with self._connect() as connection:
+                    connection.execute(
+                        """UPDATE "BackgroundJob" SET "lockedAt" = NOW() - INTERVAL '10 minutes'
+                           WHERE id = %s""",
+                        (job.id,),
+                    )
+                self.assertEqual(store.requeue_stale_jobs(), 1)
+                self.assertEqual(self._fetch_job(job.id)["status"], "FAILED")
+                self.assertIsNone(store.claim_next_job())
+                break
+            store.fail_job(job, "send failed")
+            row = self._fetch_job(job.id)
+            self.assertEqual(row["status"], "PENDING")
+            self.assertAlmostEqual(
+                (row["availableAt"] - row["updatedAt"]).total_seconds(),
+                (15, 30)[attempt - 1],
+                delta=1,
+            )
+            with self._connect() as connection:
+                connection.execute('UPDATE "BackgroundJob" SET "availableAt" = NOW() WHERE id = %s', (job.id,))
+
+    def test_notification_attempts_record_retry_and_provider_acceptance_separately(self) -> None:
+        self._insert_notification("attempts")
+        self._insert_job("attempts-job", "notification_delivery", {"notificationId": "attempts"})
+        with self._connect() as connection:
+            connection.execute("""UPDATE "Notification" SET status = 'QUEUED' WHERE id = 'attempts'""")
+        store = self._make_store(retry_backoff_seconds=0)
+        first = store.claim_next_job()
+        assert first is not None
+        self.assertTrue(store.begin_notification_attempt(first, "attempts"))
+        self.assertTrue(store.fail_job(first, "temporary error"))
+
+        second = store.claim_next_job()
+        assert second is not None
+        self.assertFalse(store.begin_notification_attempt(first, "attempts"))
+        self.assertTrue(store.begin_notification_attempt(second, "attempts"))
+        self.assertTrue(store.complete_job(second, {"providerMessageId": "<accepted@example.com>"}))
+        self.assertFalse(store.fail_job(first, "stale failure"))
+        with self._connect() as connection:
+            rows = connection.execute(
+                '''SELECT "attemptNumber", "recipientEmail", "eventType", outcome,
+                          "finishedAt" >= "startedAt" AS timed
+                   FROM "NotificationAttempt" WHERE "notificationId" = 'attempts' ORDER BY "attemptNumber"'''
+            ).fetchall()
+        self.assertEqual(
+            [(row["attemptNumber"], row["outcome"]) for row in rows],
+            [(1, "RETRYING"), (2, "ACCEPTED")],
+        )
+        self.assertTrue(all(row["timed"] and row["recipientEmail"] == "recipient@example.com"
+                            and row["eventType"] == "USER_CREATED" for row in rows))
+
+    def test_provider_pause_leaves_unrelated_jobs_eligible_and_auth_failure_fails_pending_mail(self) -> None:
+        self._insert_job("paused-mail", "notification_delivery", {"notificationId": "paused"})
+        self._insert_job("other-job", "echo", {})
+        self._insert_notification("paused")
+        with self._connect() as connection:
+            connection.execute("""UPDATE "Notification" SET status = 'QUEUED' WHERE id = 'paused'""")
+        store = self._make_store(retry_backoff_seconds=15)
+        other = store.claim_next_job(allow_mail=False)
+        assert other is not None
+        self.assertEqual(other.id, "other-job")
+        first = store.claim_next_job()
+        assert first is not None
+        self.assertTrue(store.begin_notification_attempt(first, "paused"))
+        self.assertTrue(store.fail_job(first, "throttled", retry_after=90))
+        row = self._fetch_job(first.id)
+        self.assertAlmostEqual((row["availableAt"] - row["updatedAt"]).total_seconds(), 90, delta=1)
+
+        self._insert_job("auth-mail", "notification_delivery", {})
+        second = store.claim_next_job()
+        assert second is not None
+        self.assertTrue(store.fail_job(second, "Mailbox authentication failed.", mailbox_auth_failed=True))
+        self.assertEqual(self._fetch_job("auth-mail")["status"], "FAILED")
+        self.assertEqual(self._fetch_job("paused-mail")["status"], "FAILED")
+        self.assertEqual(self._fetch_job("other-job")["status"], "IN_PROGRESS")
+
+    def test_mail_poll_due_time_survives_a_fresh_scheduler_and_active_job(self) -> None:
+        self.assertFalse(self._make_store().create_mail_poll_job_if_due())
+        store = self._make_store(mail_poll_interval_seconds=60)
+        self.assertTrue(store.create_mail_poll_job_if_due())
+        fresh = self._make_store(mail_poll_interval_seconds=60)
+        self.assertFalse(fresh.create_mail_poll_job_if_due())
+        poll = fresh.claim_next_job()
+        assert poll is not None
+        self.assertEqual(poll.job_type, "inbound_mail_poll")
+        with self._connect() as connection:
+            connection.execute(
+                """UPDATE "BackgroundJob" SET "createdAt" = NOW() - INTERVAL '2 minutes'
+                   WHERE id = %s""", (poll.id,),
+            )
+        self.assertFalse(store.create_mail_poll_job_if_due())
+        self.assertTrue(fresh.complete_job(poll, {}))
+        self.assertTrue(store.create_mail_poll_job_if_due())
+
     def test_worker_retry_cannot_overwrite_a_persisted_teams_delivery_receipt(self) -> None:
         with self._connect() as connection:
             connection.execute('''INSERT INTO "TeamsDeliveryTarget" (id, name, "teamId", "channelId", "createdByUserId", "updatedAt")
@@ -505,6 +608,9 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(store.requeue_stale_jobs(), 0)
         expire_claim()
         self.assertEqual(store.requeue_stale_jobs(), 1)
+        self.assertIsNone(store.claim_next_job())
+        with self._connect() as connection:
+            connection.execute("""UPDATE "BackgroundJob" SET "availableAt" = NOW() WHERE id = 'lease'""")
         second = store.claim_next_job()
         assert second is not None
         self.assertEqual(second.attempt_count, 2)
@@ -676,6 +782,7 @@ class WorkerTests(unittest.TestCase):
         max_attempts: int = 3,
         retry_backoff_seconds: float = 15,
         stale_lock_seconds: float = 300,
+        mail_poll_interval_seconds: float = 0,
     ) -> JobStore:
         return JobStore(
             WorkerConfig(
@@ -686,6 +793,7 @@ class WorkerTests(unittest.TestCase):
                 retry_backoff_seconds=retry_backoff_seconds,
                 stale_lock_seconds=stale_lock_seconds,
                 teams_poll_interval_seconds=60,
+                mail_poll_interval_seconds=mail_poll_interval_seconds,
             )
         )
 

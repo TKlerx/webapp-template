@@ -120,6 +120,12 @@ variable "enable_teams" {
   type        = bool
 }
 
+variable "mail_poll_interval_seconds" {
+  description = "Shared mailbox polling interval in seconds. Zero disables automatic polling."
+  type        = number
+  default     = 0
+}
+
 variable "teams_poll_interval_seconds" {
   description = "Worker Teams polling interval in seconds."
   type        = number

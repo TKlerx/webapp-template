@@ -14,13 +14,13 @@ The first implementation uses Microsoft Graph application credentials only. It i
 - fetch a single message by ID
 - send a message from a mailbox
 - queue and deliver outbound notification emails for supported user-management events
+- schedule inbound mailbox jobs, persist messages, and correlate nondelivery reports
 
 Not implemented yet:
 
 - webhook subscriptions
-- inbound sync jobs or worker-driven mailbox polling
 - attachments
-- draft handling
+- user-facing draft management
 - delete / move / mark-as-read mutations
 - non-Graph providers
 
@@ -36,6 +36,7 @@ Required:
 Optional:
 
 - `MAIL_DEFAULT_MAILBOX`
+- `MAIL_POLL_INTERVAL_SECONDS` controls the worker polling cadence. The default `0` disables automatic polling. A positive value enables polling for the configured mailbox.
 
 ## Usage
 
@@ -51,7 +52,7 @@ const inbox = await mail.listMessages({
 });
 
 const message = await mail.getMessage({
-  messageId: inbox[0]!.id,
+  messageId: inbox.messages[0]!.id,
 });
 
 await mail.sendMessage({
@@ -74,27 +75,33 @@ then queues delivery through the shared `BackgroundJob` table using the
 
 Currently wired events:
 
-- local user creation
+- local user creation and first-time Azure SSO account creation
 - role changes
 - user status changes
+- scope assignments added or removed
 
 Delivery is asynchronous through the Python worker. The worker uses the same shared
 Graph application credentials and shared mailbox configuration as the Next.js app.
+
+Mail uses exponential retry delays with at most three total attempts. The worker honors later provider retry times and records each attempted delivery in `NotificationAttempt`. Mailbox authentication failures mark affected pending work failed and appear as an alert on the platform-admin Notifications page.
 
 ## Admin Visibility
 
 Platform administrators now have a notification management surface under
 `/admin/notifications` backed by:
 
-- `GET /api/notifications` for recent delivery log entries
-- `GET /api/notifications/settings` for the current event-type switches
-- `PATCH /api/notifications/settings/[eventType]` to enable or disable supported event types
+- `GET /api/notifications` for recent entries or for a server-paged log using `page`. Use the optional `notificationId` for an exact lookup.
+- `GET /api/notifications/settings` for event switches and recipient rules.
+- `PATCH /api/notifications/settings/[eventType]` to update event switches and recipient rules.
+
+Scope admins have read-only access to events attributed to their assigned scopes. The scoped view omits internal provider data and recipient addresses for copies sent to other audiences.
 
 The first configurable event types are:
 
 - `USER_CREATED`
 - `ROLE_CHANGED`
 - `USER_STATUS_CHANGED`
+- `SCOPE_ASSIGNMENT_CHANGED`
 
 ## Microsoft Graph Permissions
 

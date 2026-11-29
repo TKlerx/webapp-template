@@ -12,6 +12,7 @@ import {
   openUserMenu,
 } from "../helpers/auth";
 import {
+  assignUserToScope,
   deleteNotificationPageFixture,
   seedLocalUser,
   seedNotificationFixture,
@@ -132,6 +133,15 @@ test("platform admin can manage notification settings and filter the notificatio
 
   await expect(roleChangedToggle).not.toBeChecked();
   await expect(page.getByText("Notification type disabled")).toBeVisible();
+  const actingAdmin = page
+    .locator("article")
+    .filter({ has: roleChangedToggle })
+    .getByRole("checkbox", { name: "Acting administrator" });
+  await actingAdmin.click();
+  await expect(actingAdmin).toBeChecked();
+  await expect(roleChangedToggle).not.toBeChecked();
+  await actingAdmin.click();
+  await expect(actingAdmin).not.toBeChecked();
 
   const eventFilter = page.getByRole("combobox", { name: "Filter by event" });
   const statusFilter = page.getByRole("combobox", { name: "Filter by status" });
@@ -250,6 +260,13 @@ test("pages matching notification history and recovers without losing filters", 
       .getByRole("menuitem", { name: "Notifications", exact: true })
       .click();
     const log = page.getByRole("region", { name: "Notification log" });
+    await page
+      .getByRole("textbox", { name: "Notification ID" })
+      .fill(`${prefix}-01`);
+    await page.getByRole("button", { name: "Find notification" }).click();
+    await expect(log.getByText("Paging record 01")).toBeVisible();
+    await expect(log.getByRole("row")).toHaveCount(2);
+    await page.getByRole("button", { name: "Clear lookup" }).click();
     const event = page.getByRole("combobox", { name: "Filter by event" });
     const status = page.getByRole("combobox", { name: "Filter by status" });
     const eventResponse = page.waitForResponse((response) =>
@@ -387,12 +404,14 @@ test("notification settings save independently and recover from a rejected reque
   await expectOnDashboard(page);
   await page.goto(`${appBasePath}/admin/notifications`);
 
-  const [first, second] = eventTypes.map((eventType) =>
-    page
-      .locator("article")
-      .filter({ has: page.getByText(eventType, { exact: true }) })
-      .getByRole("checkbox"),
-  );
+  const first = page.getByRole("checkbox", {
+    name: "Role changed",
+    exact: true,
+  });
+  const second = page.getByRole("checkbox", {
+    name: "User status changed",
+    exact: true,
+  });
   const pending = new Map<string, () => void>();
   const patchPattern = "**/api/notifications/settings/*";
   const requests: string[] = [];
@@ -458,4 +477,63 @@ test("scoped users cannot open notification administration", async ({
     { data: { enabled: false } },
   );
   expect(response.status()).toBe(403);
+});
+
+test("scope admins can read their own log without managing notification settings", async ({
+  page,
+}) => {
+  const email = "e2e-notifications-scope-admin@example.com";
+  const password = "ScopeAdminPass123";
+  await seedLocalUser({
+    email,
+    name: "Notification Scope Admin",
+    role: Role.SCOPE_ADMIN,
+    password,
+    mustChangePassword: false,
+  });
+  const scopeId = assignUserToScope(email, {
+    code: "notifications-owned",
+    name: "Owned Notifications",
+  });
+  const allowed = seedNotificationFixture({
+    eventType: NotificationEventType.ROLE_CHANGED,
+    scopeIds: [scopeId],
+    recipientEmail: "outside-copy@example.com",
+    subject: "Authorized notification",
+    lastError: "Private provider error",
+  });
+  const denied = seedNotificationFixture({
+    eventType: NotificationEventType.ROLE_CHANGED,
+    scopeIds: ["other-scope"],
+    recipientEmail: "outside-scope@example.com",
+    subject: "Unrelated notification",
+  });
+  await loginWithPassword(page, email, password);
+  await expectOnDashboard(page);
+  await openUserMenu(page);
+  await page
+    .getByRole("menuitem", { name: "Notifications", exact: true })
+    .click();
+  await expect(page.getByText("Authorized notification")).toBeVisible();
+  await expect(page.getByText("Unrelated notification")).toHaveCount(0);
+  await expect(page.getByText("Private provider error")).toHaveCount(0);
+  await expect(page.getByText("outside-copy@example.com")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Notification settings" }),
+  ).toHaveCount(0);
+
+  const lookup = (id: string) =>
+    page.request.get(
+      `${appBasePath}/api/notifications?page=1&notificationId=${id}`,
+    );
+  expect(await (await lookup(allowed)).json()).toMatchObject({ total: 1 });
+  expect(await (await lookup(denied)).json()).toMatchObject({
+    total: 0,
+    notifications: [],
+  });
+  expect(
+    (
+      await page.request.get(`${appBasePath}/api/notifications/settings`)
+    ).status(),
+  ).toBe(403);
 });

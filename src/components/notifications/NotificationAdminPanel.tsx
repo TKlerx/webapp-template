@@ -1,13 +1,21 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Badge, Button, Checkbox, NativeSelect } from "@mantine/core";
+import {
+  Badge,
+  Button,
+  Checkbox,
+  NativeSelect,
+  TextInput,
+} from "@mantine/core";
 import { DataTable } from "mantine-datatable";
 import { useTranslations } from "next-intl";
 import { withBasePath } from "@/lib/base-path";
 import { useToast } from "@/components/ui/Toast";
+import { Role } from "../../../generated/prisma/enums";
+import type { RecipientRules } from "@/services/notifications/admin";
 
-type NotificationConfig = {
+type NotificationConfig = RecipientRules & {
   eventType: string;
   enabled: boolean;
   updatedByUserId?: string | null;
@@ -48,7 +56,12 @@ type NotificationPage = {
   total: number;
 };
 
-type LogQuery = { eventType: string; status: string; page: number };
+type LogQuery = {
+  eventType: string;
+  status: string;
+  page: number;
+  notificationId?: string;
+};
 
 const initialQuery: LogQuery = {
   eventType: ALL_FILTER,
@@ -63,14 +76,18 @@ type LogState =
 export function NotificationAdminPanel({
   initialConfigs,
   initialPage,
+  eventTypes,
 }: {
   initialConfigs: NotificationConfig[];
   initialPage: NotificationPage;
+  eventTypes: readonly string[];
 }) {
   const t = useTranslations("notifications");
+  const tUsers = useTranslations("users");
   const { pushToast } = useToast();
   const [configs, setConfigs] = useState(initialConfigs);
   const [query, setQuery] = useState(initialQuery);
+  const [lookup, setLookup] = useState("");
   const [result, setResult] = useState({
     query: initialQuery,
     data: initialPage,
@@ -83,7 +100,8 @@ export function NotificationAdminPanel({
 
   const sameFilters =
     result.query.eventType === query.eventType &&
-    result.query.status === query.status;
+    result.query.status === query.status &&
+    result.query.notificationId === query.notificationId;
   const notifications = sameFilters ? result.data.notifications : [];
   const totalPages = Math.max(
     1,
@@ -104,6 +122,8 @@ export function NotificationAdminPanel({
         params.set("eventType", nextQuery.eventType);
       if (nextQuery.status !== ALL_FILTER)
         params.set("status", nextQuery.status);
+      if (nextQuery.notificationId)
+        params.set("notificationId", nextQuery.notificationId);
 
       const response = await fetch(
         withBasePath(`/api/notifications?${params}`),
@@ -141,7 +161,10 @@ export function NotificationAdminPanel({
     void refreshNotifications(nextQuery);
   }
 
-  async function toggleConfig(config: NotificationConfig, enabled: boolean) {
+  async function saveConfig(
+    config: NotificationConfig,
+    patch: Partial<RecipientRules & { enabled: boolean }>,
+  ) {
     const { eventType } = config;
     if (pendingSaves.current.has(eventType)) return;
     pendingSaves.current.add(eventType);
@@ -156,7 +179,7 @@ export function NotificationAdminPanel({
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ enabled }),
+          body: JSON.stringify(patch),
         },
       );
 
@@ -177,9 +200,17 @@ export function NotificationAdminPanel({
       }
 
       setConfigs((current) =>
-        current.map((item) => (item.eventType === eventType ? saved : item)),
+        current.map((item) =>
+          item.eventType === eventType ? { ...item, ...saved } : item,
+        ),
       );
-      pushToast(saved.enabled ? t("enabledSaved") : t("disabledSaved"));
+      pushToast(
+        patch.enabled === undefined
+          ? t("recipientRulesSaved")
+          : saved.enabled
+            ? t("enabledSaved")
+            : t("disabledSaved"),
+      );
     } catch {
       pushToast(t("saveFailed"));
     } finally {
@@ -200,48 +231,93 @@ export function NotificationAdminPanel({
 
   return (
     <div className="space-y-8">
-      <section className="rounded-lg border border-[var(--border)] bg-[var(--panel)] p-4 sm:p-6">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <h2 className="text-xl font-semibold">{t("settingsTitle")}</h2>
-            <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-              {t("settingsDescription")}
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {configs.map((config) => (
-            <article
-              key={config.eventType}
-              className="min-w-0 rounded-lg border border-[var(--border)] p-4"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h3 className="font-semibold">
-                    {t(`eventTypes.${config.eventType}`)}
-                  </h3>
-                  <p className="mt-1 font-mono text-xs break-all text-[var(--muted-foreground)]">
-                    {config.eventType}
-                  </p>
-                </div>
-                <Checkbox
-                  aria-label={t(`eventTypes.${config.eventType}`)}
-                  checked={config.enabled}
-                  disabled={busyEventTypes.has(config.eventType)}
-                  label={config.enabled ? t("enabled") : t("disabled")}
-                  onChange={(event) =>
-                    void toggleConfig(config, event.currentTarget.checked)
-                  }
-                />
-              </div>
-              <p className="mt-3 text-xs text-[var(--muted-foreground)]">
-                {t("updatedAt", { value: formatDate(config.updatedAt) })}
+      {configs.length > 0 && (
+        <section className="rounded-lg border border-[var(--border)] bg-[var(--panel)] p-4 sm:p-6">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <h2 className="text-xl font-semibold">{t("settingsTitle")}</h2>
+              <p className="mt-1 text-sm text-[var(--muted-foreground)]">
+                {t("settingsDescription")}
               </p>
-            </article>
-          ))}
-        </div>
-      </section>
+            </div>
+          </div>
+
+          <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {configs.map((config) => (
+              <article
+                key={config.eventType}
+                className="min-w-0 rounded-lg border border-[var(--border)] p-4"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-semibold">
+                      {t(`eventTypes.${config.eventType}`)}
+                    </h3>
+                    <p className="mt-1 font-mono text-xs break-all text-[var(--muted-foreground)]">
+                      {config.eventType}
+                    </p>
+                  </div>
+                  <Checkbox
+                    aria-label={t(`eventTypes.${config.eventType}`)}
+                    checked={config.enabled}
+                    disabled={busyEventTypes.has(config.eventType)}
+                    label={config.enabled ? t("enabled") : t("disabled")}
+                    onChange={(event) =>
+                      void saveConfig(config, {
+                        enabled: event.currentTarget.checked,
+                      })
+                    }
+                  />
+                </div>
+                <fieldset
+                  className="mt-3 space-y-2"
+                  disabled={busyEventTypes.has(config.eventType)}
+                >
+                  <legend className="text-sm font-medium">
+                    {t("recipients")}
+                  </legend>
+                  <Checkbox
+                    label={t("affectedUser")}
+                    checked={config.notifyAffectedUser}
+                    onChange={(event) =>
+                      void saveConfig(config, {
+                        notifyAffectedUser: event.currentTarget.checked,
+                      })
+                    }
+                  />
+                  <Checkbox
+                    label={t("actingAdministrator")}
+                    checked={config.notifyActingAdmin}
+                    onChange={(event) =>
+                      void saveConfig(config, {
+                        notifyActingAdmin: event.currentTarget.checked,
+                      })
+                    }
+                  />
+                  {Object.values(Role).map((role) => (
+                    <Checkbox
+                      key={role}
+                      label={tUsers(`roles.${role}`)}
+                      checked={config.recipientRoles?.includes(role) ?? false}
+                      onChange={(event) => {
+                        const roles = config.recipientRoles ?? [];
+                        void saveConfig(config, {
+                          recipientRoles: event.currentTarget.checked
+                            ? [...roles, role]
+                            : roles.filter((item) => item !== role),
+                        });
+                      }}
+                    />
+                  ))}
+                </fieldset>
+                <p className="mt-3 text-xs text-[var(--muted-foreground)]">
+                  {t("updatedAt", { value: formatDate(config.updatedAt) })}
+                </p>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="space-y-4">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
@@ -271,7 +347,7 @@ export function NotificationAdminPanel({
               value={query.eventType}
               data={[
                 { value: ALL_FILTER, label: t("allEvents") },
-                ...configs.map(({ eventType }) => ({
+                ...eventTypes.map((eventType) => ({
                   value: eventType,
                   label: t(`eventTypes.${eventType}`),
                 })),
@@ -295,6 +371,41 @@ export function NotificationAdminPanel({
             />
           </div>
         </div>
+
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void refreshNotifications({
+              ...initialQuery,
+              notificationId: lookup.trim(),
+            });
+          }}
+        >
+          <TextInput
+            label={t("lookupId")}
+            value={lookup}
+            onChange={(event) => setLookup(event.currentTarget.value)}
+            required
+            pattern={"[a-zA-Z0-9_\\-]{1,128}"}
+            maxLength={128}
+          />
+          <Button type="submit" variant="default">
+            {t("findNotification")}
+          </Button>
+          {query.notificationId && (
+            <Button
+              variant="subtle"
+              type="button"
+              onClick={() => {
+                setLookup("");
+                void refreshNotifications(initialQuery);
+              }}
+            >
+              {t("clearLookup")}
+            </Button>
+          )}
+        </form>
 
         {sameFilters && (
           <>
@@ -456,8 +567,11 @@ export function NotificationAdminPanel({
               {
                 accessor: "details",
                 title: t("detailsLabel"),
-                render: ({ sentAt, retryCount, lastError }) => (
+                render: ({ id, sentAt, retryCount, lastError }) => (
                   <>
+                    <div className="font-mono text-xs text-muted-foreground">
+                      {t("lookupId")} {id}
+                    </div>
                     <div className="text-xs text-muted-foreground">
                       {sentAt
                         ? t("sentAtValue", { value: formatDate(sentAt) })

@@ -45,6 +45,12 @@ vi.mock("@/lib/audit", () => ({
 import { POST as createUserPost } from "@/app/api/users/route";
 import { PATCH as deactivatePatch } from "@/app/api/users/[id]/deactivate/route";
 import { PATCH as rolePatch } from "@/app/api/users/[id]/role/route";
+import { PATCH as scopePatch } from "@/app/api/users/[id]/scopes/[scopeId]/route";
+import { auth } from "@/lib/better-auth";
+import {
+  queueRoleChangedNotifications,
+  queueUserStatusChangedNotifications,
+} from "@/services/notifications/service";
 
 describe("notification user event integration", () => {
   beforeEach(() => {
@@ -54,6 +60,10 @@ describe("notification user event integration", () => {
     prismaMock.notificationEvent.create.mockResolvedValue({
       id: "event-1",
     } as never);
+    prismaMock.notification.create.mockResolvedValue({
+      id: "notification-1",
+    } as never);
+    prismaMock.userScopeAssignment.findMany.mockResolvedValue([]);
     prismaMock.backgroundJob.create.mockResolvedValue({ id: "job-1" } as never);
     prismaMock.user.findMany.mockResolvedValue([
       {
@@ -70,6 +80,149 @@ describe("notification user event integration", () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("queues a first-time SSO welcome without inventing an acting admin", async () => {
+    prismaMock.notification.createManyAndReturn.mockResolvedValue([
+      { id: "notification-1" },
+    ] as never);
+    const user = {
+      id: "sso-user",
+      name: "SSO User",
+      email: "sso@example.com",
+      locale: "de",
+      role: Role.SCOPE_USER,
+      status: UserStatus.PENDING_APPROVAL,
+      authMethod: AuthMethod.SSO,
+      emailVerified: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    await auth.options.databaseHooks.user.create.after({
+      ...user,
+      authMethod: AuthMethod.LOCAL,
+    });
+    expect(prismaMock.notificationEvent.create).not.toHaveBeenCalled();
+    await auth.options.databaseHooks.user.create.after(user);
+    expect(prismaMock.notificationEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        affectedUserId: "sso-user",
+        actorId: null,
+        eventType: "USER_CREATED",
+      }),
+    });
+    expect(prismaMock.notification.createManyAndReturn).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        recipientEmail: "sso@example.com",
+        locale: "de",
+        subject: "Ihr Konto wartet auf Freigabe",
+        deliveryGroupId: "sso-user-created:sso-user",
+      }),
+      skipDuplicates: true,
+    });
+    expect(prismaMock.backgroundJob.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        createdByUserId: null,
+        jobType: "notification_delivery",
+      }),
+    });
+  });
+
+  it("queues a shared logical event only once per recipient across notification types", async () => {
+    prismaMock.user.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    prismaMock.notification.createManyAndReturn
+      .mockResolvedValueOnce([{ id: "notification-1" }] as never)
+      .mockResolvedValueOnce([]);
+    const input = {
+      actorId: "admin-1",
+      deliveryGroupId: "account-change-1",
+      user: {
+        id: "target",
+        email: "recipient@example.com",
+        name: "Target",
+        role: Role.SCOPE_ADMIN,
+        status: UserStatus.ACTIVE,
+      },
+    };
+    await queueRoleChangedNotifications({
+      ...input,
+      previousRole: Role.SCOPE_USER,
+      nextRole: Role.SCOPE_ADMIN,
+    });
+    await queueUserStatusChangedNotifications({
+      ...input,
+      previousStatus: UserStatus.INACTIVE,
+      nextStatus: UserStatus.ACTIVE,
+    });
+    expect(prismaMock.notification.createManyAndReturn).toHaveBeenCalledTimes(
+      2,
+    );
+    expect(prismaMock.notification.createManyAndReturn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skipDuplicates: true,
+        data: expect.objectContaining({
+          deliveryGroupId: "account-change-1",
+          recipientEmail: "recipient@example.com",
+        }),
+      }),
+    );
+    expect(prismaMock.backgroundJob.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("queues only actual authorized scope additions and removals", async () => {
+    requireApiUserWithRoles.mockResolvedValueOnce({
+      error: Response.json({}, { status: 403 }),
+    });
+    requireApiUserWithRoles.mockResolvedValue({
+      user: { id: "admin-1", role: Role.PLATFORM_ADMIN },
+    });
+    prismaMock.user.findUnique.mockResolvedValue({
+      id: "scope-user",
+      email: "scope-user@example.com",
+      name: "Scope User",
+      locale: "en",
+      role: Role.SCOPE_USER,
+      status: UserStatus.ACTIVE,
+    } as never);
+    prismaMock.scope.findUnique.mockResolvedValue({
+      id: "scope-1",
+      name: "Operations",
+    } as never);
+    prismaMock.userScopeAssignment.createMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
+    prismaMock.userScopeAssignment.deleteMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
+    const send = (assigned: boolean) =>
+      scopePatch(
+        new Request("http://localhost/api/users/scope-user/scopes/scope-1", {
+          method: "PATCH",
+          body: JSON.stringify({ assigned }),
+        }),
+        { params: Promise.resolve({ id: "scope-user", scopeId: "scope-1" }) },
+      );
+
+    expect((await send(true)).status).toBe(403);
+    expect(prismaMock.userScopeAssignment.createMany).not.toHaveBeenCalled();
+    for (const [assigned, changed] of [
+      [true, true],
+      [true, false],
+      [false, true],
+      [false, false],
+    ]) {
+      expect(await (await send(assigned)).json()).toEqual({ changed });
+    }
+    expect(prismaMock.notificationEvent.create).toHaveBeenCalledTimes(2);
+    expect(prismaMock.notificationEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        eventType: "SCOPE_ASSIGNMENT_CHANGED",
+        scopeIds: ["scope-1"],
+      }),
+    });
+    expect(prismaMock.auditEntry.create).toHaveBeenCalledTimes(2);
   });
 
   it("queues notifications when a local user is created", async () => {

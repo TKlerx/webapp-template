@@ -294,6 +294,7 @@ model NotificationEvent {
   eventType      NotificationEventType
   actorId        String?
   affectedUserId String?
+  scopeIds       String[]              @default([])
   payload        String                @default("{}")
   createdAt      DateTime              @default(now())
   notifications  Notification[]
@@ -302,11 +303,15 @@ model NotificationEvent {
   @@index([eventType, createdAt])
   @@index([actorId, createdAt])
   @@index([affectedUserId, createdAt])
+  @@index([scopeIds], type: Gin)
 }
 
 model NotificationTypeConfiguration {
   eventType       NotificationEventType @id
   enabled         Boolean               @default(true)
+  notifyAffectedUser Boolean            @default(true)
+  notifyActingAdmin Boolean             @default(false)
+  recipientRoles Role[]                 @default([PLATFORM_ADMIN])
   updatedByUserId String?
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
@@ -315,6 +320,7 @@ model NotificationTypeConfiguration {
 model Notification {
   id               String             @id @default(cuid())
   eventId          String
+  deliveryGroupId  String?
   recipientEmail   String
   recipientUserId  String?
   locale           String             @default("en")
@@ -329,11 +335,26 @@ model Notification {
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
   event            NotificationEvent  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  attempts         NotificationAttempt[]
 
   @@index([eventId])
   @@index([status, createdAt])
   @@index([recipientEmail, status])
   @@index([recipientUserId, createdAt])
+  @@unique([deliveryGroupId, recipientEmail])
+}
+
+model NotificationAttempt {
+  notificationId String
+  attemptNumber  Int
+  recipientEmail String
+  eventType      NotificationEventType
+  startedAt      DateTime @default(now())
+  finishedAt     DateTime?
+  outcome        String
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@id([notificationId, attemptNumber])
 }
 
 model InboundEmail {

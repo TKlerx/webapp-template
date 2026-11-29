@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { appBasePath, loginWithSso } from "../helpers/auth";
-import { findUserByEmail } from "../helpers/db";
+import {
+  deleteNotificationPageFixture,
+  findUserCreatedNotificationEvents,
+  findUserByEmail,
+} from "../helpers/db";
 
 test("Azure sign-in has one keyboard stop and preserves the return destination", async ({
   page,
@@ -26,23 +30,33 @@ test("Azure sign-in has one keyboard stop and preserves the return destination",
 test("first-time SSO user lands on pending approval page", async ({ page }) => {
   const email = `e2e-sso-${Date.now().toString(36)}@example.com`;
 
-  await loginWithSso(page, {
-    email,
-    name: "E2E First Time SSO",
-  });
+  try {
+    await loginWithSso(page, {
+      email,
+      name: "E2E First Time SSO",
+    });
 
-  await expect(page).toHaveURL(new RegExp(`${appBasePath}/pending$`), {
-    timeout: 15000,
-  });
-  await expect(
-    page.getByRole("heading", {
-      name: /your account is pending administrator approval/i,
-    }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await page.waitForURL(new RegExp(`${appBasePath}/login$`));
+    await expect(page).toHaveURL(new RegExp(`${appBasePath}/pending$`), {
+      timeout: 15000,
+    });
+    await expect(
+      page.getByRole("heading", {
+        name: /your account is pending administrator approval/i,
+      }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.waitForURL(new RegExp(`${appBasePath}/login$`));
 
-  const user = await findUserByEmail(email);
-  expect(user?.status).toBe("PENDING_APPROVAL");
-  expect(user?.authMethod).toBe("SSO");
+    const user = await findUserByEmail(email);
+    expect(user?.status).toBe("PENDING_APPROVAL");
+    expect(user?.authMethod).toBe("SSO");
+    const events = findUserCreatedNotificationEvents(email);
+    expect(events).toHaveLength(1);
+
+    await loginWithSso(page, { email, name: "E2E First Time SSO" });
+    await expect(page).toHaveURL(new RegExp(`${appBasePath}/pending$`));
+    expect(findUserCreatedNotificationEvents(email)).toEqual(events);
+  } finally {
+    deleteNotificationPageFixture(findUserCreatedNotificationEvents(email));
+  }
 });

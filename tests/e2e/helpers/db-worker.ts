@@ -14,7 +14,6 @@ import {
 type Operation =
   | "seedLocalUser"
   | "seedSsoUser"
-  | "findUserByEmail"
   | "updateUserStatus"
   | "assignUserToScope"
   | "addAuditEntryFixture"
@@ -163,24 +162,6 @@ async function main() {
       });
 
       process.stdout.write(JSON.stringify(record.id));
-      break;
-    }
-
-    case "findUserByEmail": {
-      const { email } = await readJson<{ email: string }>();
-      const user = await prisma.user.findUnique({
-        where: { email: normalizeEmail(email) },
-        select: {
-          id: true,
-          email: true,
-          name: true,
-          role: true,
-          status: true,
-          authMethod: true,
-        },
-      });
-
-      process.stdout.write(JSON.stringify(user ?? null));
       break;
     }
 
@@ -372,6 +353,7 @@ async function main() {
         eventType: NotificationEventType;
         actorEmail?: string;
         affectedUserEmail?: string;
+        scopeIds?: string[];
         recipientEmail: string;
         recipientUserEmail?: string;
         locale?: string;
@@ -412,6 +394,7 @@ async function main() {
           eventType: input.eventType,
           actorId: actor?.id ?? null,
           affectedUserId: affectedUser?.id ?? null,
+          scopeIds: input.scopeIds ?? [],
           payload: JSON.stringify(input.payload ?? {}),
         },
         select: {
@@ -447,6 +430,43 @@ async function main() {
 
 async function runOperation() {
   switch (process.argv[2]) {
+    case "findUserByEmail": {
+      const { email } = await readJson<{ email: string }>();
+      const user = await prisma.user.findUnique({
+        where: { email: normalizeEmail(email) },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          role: true,
+          status: true,
+          authMethod: true,
+        },
+      });
+
+      process.stdout.write(JSON.stringify(user ?? null));
+      break;
+    }
+
+    case "findUserCreatedNotificationEvents": {
+      const email = normalizeEmail(await readJson<string>());
+      const user = await prisma.user.findUnique({
+        where: { email },
+        select: { id: true },
+      });
+      const events = user
+        ? await prisma.notificationEvent.findMany({
+            where: {
+              affectedUserId: user.id,
+              eventType: NotificationEventType.USER_CREATED,
+            },
+            select: { id: true },
+          })
+        : [];
+      process.stdout.write(JSON.stringify(events.map(({ id }) => id)));
+      break;
+    }
+
     case "seedNotificationPageFixture": {
       const prefix = await readJson<string>();
       const eventIds = await prisma.$transaction(async (db) => {
@@ -482,8 +502,24 @@ async function runOperation() {
     }
     case "deleteNotificationPageFixture": {
       const eventIds = await readJson<string[]>();
-      await prisma.notificationEvent.deleteMany({
-        where: { id: { in: eventIds } },
+      await prisma.$transaction(async (tx) => {
+        const notifications = await tx.notification.findMany({
+          where: { eventId: { in: eventIds } },
+          select: { id: true },
+        });
+        if (notifications.length) {
+          await tx.backgroundJob.deleteMany({
+            where: {
+              jobType: "notification_delivery",
+              OR: notifications.map(({ id }) => ({
+                payload: { contains: `"notificationId":${JSON.stringify(id)}` },
+              })),
+            },
+          });
+        }
+        await tx.notificationEvent.deleteMany({
+          where: { id: { in: eventIds } },
+        });
       });
       break;
     }

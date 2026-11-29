@@ -182,11 +182,85 @@ describe("notification admin API", () => {
 
     expect((await getNotifications(request))?.status).toBe(403);
     expect(requireApiUserWithRoles).toHaveBeenCalledWith(
-      [Role.PLATFORM_ADMIN],
+      [Role.PLATFORM_ADMIN, Role.SCOPE_ADMIN],
       request,
     );
     expect(prismaMock.notification.findMany).not.toHaveBeenCalled();
     expect(prismaMock.notification.count).not.toHaveBeenCalled();
+  });
+
+  it("uses the same current-scope predicate for page totals, rows, and direct lookups", async () => {
+    requireApiUserWithRoles.mockResolvedValueOnce({
+      user: { id: "scope-admin", role: Role.SCOPE_ADMIN },
+    });
+    prismaMock.userScopeAssignment.findMany.mockResolvedValue([
+      { scopeId: "owned" },
+    ] as never);
+    prismaMock.notification.count.mockResolvedValueOnce(1);
+    prismaMock.notification.findMany.mockResolvedValueOnce([
+      {
+        id: "known-id",
+        recipientEmail: "outside@example.com",
+        recipientUserId: "outside",
+        providerMessageId: "internal-id",
+        lastError: "internal error",
+        event: { affectedUserId: "within", eventType: "USER_CREATED" },
+      },
+    ] as never);
+    const result = await getNotifications(
+      new Request(
+        "http://localhost/api/notifications?page=1&notificationId=known-id",
+      ),
+    );
+    const where = {
+      id: "known-id",
+      status: undefined,
+      event: { scopeIds: { hasSome: ["owned"] } },
+    };
+    expect(prismaMock.notification.count).toHaveBeenCalledWith({ where });
+    expect(prismaMock.notification.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where }),
+    );
+    if (!result) throw new Error("Expected scoped notification response");
+    expect(await result.json()).toMatchObject({
+      total: 1,
+      notifications: [
+        {
+          id: "known-id",
+          recipientEmail: "",
+          providerMessageId: null,
+          lastError: null,
+        },
+      ],
+    });
+  });
+
+  it("updates recipient rules independently of the enabled flag", async () => {
+    notificationTypeConfigurationMock.upsert.mockResolvedValueOnce({
+      enabled: true,
+    } as never);
+    const result = await patchNotificationSetting(
+      new Request("http://localhost/api/notifications/settings/USER_CREATED", {
+        method: "PATCH",
+        body: JSON.stringify({
+          notifyAffectedUser: false,
+          notifyActingAdmin: true,
+          recipientRoles: [Role.SCOPE_ADMIN, Role.SCOPE_ADMIN],
+        }),
+      }),
+      { params: Promise.resolve({ eventType: "USER_CREATED" }) },
+    );
+    expect(result?.status).toBe(200);
+    expect(notificationTypeConfigurationMock.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: {
+          notifyAffectedUser: false,
+          notifyActingAdmin: true,
+          recipientRoles: [Role.SCOPE_ADMIN],
+          updatedByUserId: "admin-1",
+        },
+      }),
+    );
   });
 
   it("lists notification settings after ensuring defaults", async () => {
@@ -223,7 +297,7 @@ describe("notification admin API", () => {
       throw new Error("Expected notification settings response");
     }
     expect(response.status).toBe(200);
-    expect(notificationTypeConfigurationMock.upsert).toHaveBeenCalledTimes(3);
+    expect(notificationTypeConfigurationMock.upsert).toHaveBeenCalledTimes(4);
     await expect(response.json()).resolves.toMatchObject({
       configs: [
         { eventType: "ROLE_CHANGED", enabled: true },

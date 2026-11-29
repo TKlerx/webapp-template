@@ -13,7 +13,7 @@ const DELIVERY_JOB_TYPE = "teams_message_delivery";
 const teamsLogger = logger.child({ component: "teams" });
 
 type QueueTeamsInput = {
-  actorId: string;
+  actorId: string | null;
   eventType: NotificationEventType;
   eventId?: string | null;
   payload: Record<string, unknown>;

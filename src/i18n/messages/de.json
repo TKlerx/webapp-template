@@ -309,6 +309,15 @@
     "allUsers": "All users"
   },
   "notifications": {
+    "recipients": "Empfänger",
+    "affectedUser": "Betroffene Person",
+    "actingAdministrator": "Ausführender Administrator",
+    "recipientRulesSaved": "Empfängerregeln gespeichert",
+    "scopedLogDescription": "Durchsuchen Sie den Verlauf Ihres Bereichs.",
+    "lookupId": "Benachrichtigungs-ID",
+    "findNotification": "Benachrichtigung suchen",
+    "clearLookup": "Suche zurücksetzen",
+    "mailboxAuthenticationFailed": "Die Postfachanmeldung ist fehlgeschlagen. Prüfen Sie die Microsoft-Graph-Zugangsdaten und die Postfachberechtigungen des Workers.",
     "pageSummary": "Statuszahlen für diese Seite",
     "paginationLabel": "Seiten des Benachrichtigungsprotokolls",
     "previousPage": "Zurück",

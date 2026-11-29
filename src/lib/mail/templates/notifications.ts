@@ -3,7 +3,10 @@ import { Role, UserStatus } from "../../../../generated/prisma/enums";
 export type NotificationTemplateAudience = "affected_user" | "platform_admin";
 
 export type NotificationTemplateKind =
-  "USER_CREATED" | "ROLE_CHANGED" | "USER_STATUS_CHANGED";
+  | "USER_CREATED"
+  | "ROLE_CHANGED"
+  | "USER_STATUS_CHANGED"
+  | "SCOPE_ASSIGNMENT_CHANGED";
 
 export type NotificationTemplateInput = {
   locale?: string | null;
@@ -12,10 +15,12 @@ export type NotificationTemplateInput = {
   userName: string;
   userEmail: string;
   role?: Role;
+  status?: UserStatus;
   previousRole?: Role;
   nextRole?: Role;
   previousStatus?: UserStatus;
   nextStatus?: UserStatus;
+  scopeChange?: { name: string; assigned: boolean };
 };
 
 type NotificationTemplate = {
@@ -25,9 +30,12 @@ type NotificationTemplate = {
 };
 
 type NotificationCopy = {
+  scopeChanged: { subject: string; added: string; removed: string };
   roleLabels: Record<Role, string>;
   statusLabels: Record<UserStatus, string>;
   userCreated: {
+    pendingSubject: string;
+    pendingBody: string;
     affectedUserSubject: string;
     adminSubject: (userName: string) => string;
     affectedUserBody: (userName: string, roleLabel: string) => string;
@@ -57,6 +65,11 @@ type NotificationCopy = {
 
 const COPY: Record<string, NotificationCopy> = {
   en: {
+    scopeChanged: {
+      subject: "Scope assignment changed",
+      added: "Scope assigned",
+      removed: "Scope removed",
+    },
     roleLabels: {
       PLATFORM_ADMIN: "Platform Admin",
       SCOPE_ADMIN: "Scoped Admin",
@@ -69,6 +82,9 @@ const COPY: Record<string, NotificationCopy> = {
     },
     userCreated: {
       affectedUserSubject: "Your account is ready",
+      pendingSubject: "Your account is pending approval",
+      pendingBody:
+        "Your account has been created. An administrator must approve it before you can sign in.",
       adminSubject: (userName) => `New user created: ${userName}`,
       affectedUserBody: (userName, roleLabel) =>
         `Hello ${userName},\n\nYour account has been created and is ready to use. Your current role is ${roleLabel}.\n\nYou can sign in with the credentials provided by your administrator.`,
@@ -93,6 +109,11 @@ const COPY: Record<string, NotificationCopy> = {
     },
   },
   de: {
+    scopeChanged: {
+      subject: "Bereichszuordnung geändert",
+      added: "Bereich zugewiesen",
+      removed: "Bereich entfernt",
+    },
     roleLabels: {
       PLATFORM_ADMIN: "Plattform-Admin",
       SCOPE_ADMIN: "Bereichs-Admin",
@@ -105,6 +126,9 @@ const COPY: Record<string, NotificationCopy> = {
     },
     userCreated: {
       affectedUserSubject: "Ihr Konto ist bereit",
+      pendingSubject: "Ihr Konto wartet auf Freigabe",
+      pendingBody:
+        "Ihr Konto wurde erstellt. Ein Administrator muss es freigeben, bevor Sie sich anmelden können.",
       adminSubject: (userName) => `Neuer Benutzer erstellt: ${userName}`,
       affectedUserBody: (userName, roleLabel) =>
         `Hallo ${userName},\n\nIhr Konto wurde erstellt und ist einsatzbereit. Ihre aktuelle Rolle ist ${roleLabel}.\n\nSie konnen sich mit den Zugangsdaten Ihres Administrators anmelden.`,
@@ -129,6 +153,11 @@ const COPY: Record<string, NotificationCopy> = {
     },
   },
   es: {
+    scopeChanged: {
+      subject: "Asignación de ámbito modificada",
+      added: "Ámbito asignado",
+      removed: "Ámbito eliminado",
+    },
     roleLabels: {
       PLATFORM_ADMIN: "Administrador de plataforma",
       SCOPE_ADMIN: "Administrador de ambito",
@@ -141,6 +170,9 @@ const COPY: Record<string, NotificationCopy> = {
     },
     userCreated: {
       affectedUserSubject: "Tu cuenta esta lista",
+      pendingSubject: "Tu cuenta está pendiente de aprobación",
+      pendingBody:
+        "Tu cuenta se ha creado. Un administrador debe aprobarla antes de que puedas iniciar sesión.",
       adminSubject: (userName) => `Nuevo usuario creado: ${userName}`,
       affectedUserBody: (userName, roleLabel) =>
         `Hola ${userName},\n\nTu cuenta ha sido creada y ya esta lista para usarse. Tu rol actual es ${roleLabel}.\n\nPuedes iniciar sesion con las credenciales proporcionadas por tu administrador.`,
@@ -165,6 +197,11 @@ const COPY: Record<string, NotificationCopy> = {
     },
   },
   fr: {
+    scopeChanged: {
+      subject: "Affectation de périmètre modifiée",
+      added: "Périmètre attribué",
+      removed: "Périmètre retiré",
+    },
     roleLabels: {
       PLATFORM_ADMIN: "Administrateur de la plateforme",
       SCOPE_ADMIN: "Administrateur de perimetre",
@@ -177,6 +214,9 @@ const COPY: Record<string, NotificationCopy> = {
     },
     userCreated: {
       affectedUserSubject: "Votre compte est pret",
+      pendingSubject: "Votre compte est en attente d’approbation",
+      pendingBody:
+        "Votre compte a été créé. Un administrateur doit l’approuver avant que vous puissiez vous connecter.",
       adminSubject: (userName) => `Nouvel utilisateur cree : ${userName}`,
       affectedUserBody: (userName, roleLabel) =>
         `Bonjour ${userName},\n\nVotre compte a ete cree et est pret a etre utilise. Votre role actuel est ${roleLabel}.\n\nVous pouvez vous connecter avec les identifiants fournis par votre administrateur.`,
@@ -201,6 +241,11 @@ const COPY: Record<string, NotificationCopy> = {
     },
   },
   pt: {
+    scopeChanged: {
+      subject: "Atribuição de âmbito alterada",
+      added: "Âmbito atribuído",
+      removed: "Âmbito removido",
+    },
     roleLabels: {
       PLATFORM_ADMIN: "Administrador da plataforma",
       SCOPE_ADMIN: "Administrador de escopo",
@@ -213,6 +258,9 @@ const COPY: Record<string, NotificationCopy> = {
     },
     userCreated: {
       affectedUserSubject: "Sua conta esta pronta",
+      pendingSubject: "A sua conta aguarda aprovação",
+      pendingBody:
+        "A sua conta foi criada. Um administrador deve aprová-la antes de poder iniciar sessão.",
       adminSubject: (userName) => `Novo usuario criado: ${userName}`,
       affectedUserBody: (userName, roleLabel) =>
         `Ola ${userName},\n\nSua conta foi criada e esta pronta para uso. Seu papel atual e ${roleLabel}.\n\nVoce pode entrar com as credenciais fornecidas pelo administrador.`,
@@ -250,6 +298,17 @@ export function renderNotificationTemplate(
       return renderRoleChangedTemplate(copy, input);
     case "USER_STATUS_CHANGED":
       return renderStatusChangedTemplate(copy, input);
+    case "SCOPE_ASSIGNMENT_CHANGED": {
+      const change = input.scopeChange;
+      const action = change?.assigned
+        ? copy.scopeChanged.added
+        : copy.scopeChanged.removed;
+      return {
+        subject: copy.scopeChanged.subject,
+        bodyText: [input.userName, action, change?.name].join("\n"),
+        bodyHtml: "",
+      };
+    }
   }
 }
 
@@ -260,6 +319,13 @@ function renderUserCreatedTemplate(
   const roleLabel = copy.roleLabels[input.role ?? Role.SCOPE_USER];
 
   if (input.audience === "affected_user") {
+    if (input.status === UserStatus.PENDING_APPROVAL) {
+      return {
+        subject: copy.userCreated.pendingSubject,
+        bodyText: copy.userCreated.pendingBody,
+        bodyHtml: "",
+      };
+    }
     const bodyText = copy.userCreated.affectedUserBody(
       input.userName,
       roleLabel,

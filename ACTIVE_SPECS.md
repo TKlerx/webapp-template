@@ -6,7 +6,7 @@ when the spec is fully finished.
 
 ## Open Specs
 
-- 014-shared-mailbox-notifications: User-requested implementation review confirmed incomplete requirements. See `specs/014-shared-mailbox-notifications/completion-review.md` and reopened tasks T032-T038. Defer archival until implementation or explicit scope revision resolves the gaps.
+- 014-shared-mailbox-notifications: Implementation is in place. T038 tracks release validation and live mailbox evidence. T032 tracks closure after that evidence is recorded. See `specs/014-shared-mailbox-notifications/completion-review.md`.
 
 ## Maintenance Rules
 

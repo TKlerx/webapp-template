@@ -4,61 +4,58 @@ import type { Prisma } from "../../../generated/prisma/client";
 import {
   NotificationEventType,
   NotificationStatus,
+  Role,
 } from "../../../generated/prisma/enums";
 
 const SUPPORTED_NOTIFICATION_EVENT_TYPES = [
   NotificationEventType.USER_CREATED,
   NotificationEventType.ROLE_CHANGED,
   NotificationEventType.USER_STATUS_CHANGED,
+  NotificationEventType.SCOPE_ASSIGNMENT_CHANGED,
 ] as const;
 
 const NOTIFICATION_PAGE_SIZE = 50;
+const MAILBOX_AUTHENTICATION_FAILURE = "Mailbox authentication failed.";
 const MAX_NOTIFICATION_PAGE =
   1 + Math.floor(0x7fff_ffff / NOTIFICATION_PAGE_SIZE);
 
 export type NotificationLogFilters = {
   eventType?: NotificationEventType | null;
   status?: NotificationStatus | null;
+  notificationId?: string | null;
+  scopeIds?: string[];
 };
 
-type NotificationTypeConfigurationRecord = {
-  eventType: NotificationEventType;
-  enabled: boolean;
-  updatedByUserId: string | null;
-  createdAt: Date;
-  updatedAt: Date;
+export type RecipientRules = {
+  notifyAffectedUser: boolean;
+  notifyActingAdmin: boolean;
+  recipientRoles: Role[];
 };
-
-type NotificationTypeConfigurationDelegate = {
-  upsert(args: {
-    where: { eventType: NotificationEventType };
-    update: Partial<
-      Pick<NotificationTypeConfigurationRecord, "enabled" | "updatedByUserId">
-    >;
-    create: {
-      eventType: NotificationEventType;
-      enabled: boolean;
-      updatedByUserId?: string;
-    };
-  }): Promise<NotificationTypeConfigurationRecord>;
-  findMany(args: {
-    orderBy: { eventType: "asc" | "desc" };
-  }): Promise<NotificationTypeConfigurationRecord[]>;
-  findUnique(args: {
-    where: { eventType: NotificationEventType };
-  }): Promise<NotificationTypeConfigurationRecord | null>;
-};
-
-function notificationTypeConfigurations(): NotificationTypeConfigurationDelegate {
-  return (
-    prisma as unknown as {
-      notificationTypeConfiguration: NotificationTypeConfigurationDelegate;
-    }
-  ).notificationTypeConfiguration;
-}
 
 export function getSupportedNotificationEventTypes() {
   return [...SUPPORTED_NOTIFICATION_EVENT_TYPES];
+}
+
+export async function hasMailboxAuthenticationFailure() {
+  const latest = await prisma.backgroundJob.findFirst({
+    where: {
+      OR: [
+        {
+          jobType: "notification_delivery",
+          status: "COMPLETED",
+          result: { contains: '"providerStatus": "accepted"' },
+        },
+        {
+          jobType: { in: ["notification_delivery", "inbound_mail_poll"] },
+          status: "FAILED",
+          error: MAILBOX_AUTHENTICATION_FAILURE,
+        },
+      ],
+    },
+    orderBy: [{ finishedAt: "desc" }, { id: "desc" }],
+    select: { status: true },
+  });
+  return latest?.status === "FAILED";
 }
 
 export function parseNotificationEventType(value: string | null) {
@@ -107,7 +104,7 @@ export function parseNotificationPage(values: string[]) {
 }
 
 export async function ensureNotificationTypeConfigurations() {
-  const delegate = notificationTypeConfigurations();
+  const delegate = prisma.notificationTypeConfiguration;
   for (const eventType of SUPPORTED_NOTIFICATION_EVENT_TYPES) {
     await delegate.upsert({
       where: { eventType },
@@ -122,7 +119,7 @@ export async function ensureNotificationTypeConfigurations() {
 
 export async function listNotificationTypeConfigurations() {
   await ensureNotificationTypeConfigurations();
-  const delegate = notificationTypeConfigurations();
+  const delegate = prisma.notificationTypeConfiguration;
 
   const configs = await delegate.findMany({
     orderBy: {
@@ -130,35 +127,33 @@ export async function listNotificationTypeConfigurations() {
     },
   });
 
-  return configs
-    .filter((config: NotificationTypeConfigurationRecord) =>
-      SUPPORTED_NOTIFICATION_EVENT_TYPES.includes(
-        config.eventType as (typeof SUPPORTED_NOTIFICATION_EVENT_TYPES)[number],
-      ),
-    )
-    .map((config: NotificationTypeConfigurationRecord) => ({
-      eventType: config.eventType,
-      enabled: config.enabled,
-      updatedByUserId: config.updatedByUserId,
-      createdAt: config.createdAt,
-      updatedAt: config.updatedAt,
-    }));
+  return configs.filter((config) =>
+    SUPPORTED_NOTIFICATION_EVENT_TYPES.includes(
+      config.eventType as (typeof SUPPORTED_NOTIFICATION_EVENT_TYPES)[number],
+    ),
+  );
 }
 
 export async function getNotificationTypeConfiguration(
   eventType: NotificationEventType,
+  db: Pick<Prisma.TransactionClient, "notificationTypeConfiguration"> = prisma,
 ) {
-  const config = await notificationTypeConfigurations().findUnique({
+  const config = await db.notificationTypeConfiguration.findUnique({
     where: { eventType },
   });
 
-  return config ?? { eventType, enabled: true };
+  return {
+    enabled: config?.enabled ?? true,
+    notifyAffectedUser: config?.notifyAffectedUser ?? true,
+    notifyActingAdmin: config?.notifyActingAdmin ?? false,
+    recipientRoles: config?.recipientRoles ?? [Role.PLATFORM_ADMIN],
+  };
 }
 
 export async function updateNotificationTypeConfiguration(
   eventType: NotificationEventType,
   actorId: string,
-  enabled: boolean,
+  patch: Partial<RecipientRules & { enabled: boolean }>,
 ) {
   if (
     !SUPPORTED_NOTIFICATION_EVENT_TYPES.includes(
@@ -170,34 +165,35 @@ export async function updateNotificationTypeConfiguration(
     };
   }
 
-  const config = await notificationTypeConfigurations().upsert({
+  const config = await prisma.notificationTypeConfiguration.upsert({
     where: { eventType },
     update: {
-      enabled,
+      ...patch,
       updatedByUserId: actorId,
     },
     create: {
       eventType,
-      enabled,
+      ...patch,
       updatedByUserId: actorId,
     },
   });
 
-  return {
-    config: {
-      eventType: config.eventType,
-      enabled: config.enabled,
-      updatedByUserId: config.updatedByUserId,
-      createdAt: config.createdAt,
-      updatedAt: config.updatedAt,
-    },
-  };
+  return { config };
 }
 
 function notificationLogWhere(filters: NotificationLogFilters) {
   return {
+    ...(filters.notificationId ? { id: filters.notificationId } : {}),
     status: filters.status ?? undefined,
-    event: filters.eventType ? { eventType: filters.eventType } : undefined,
+    event:
+      filters.eventType || filters.scopeIds
+        ? {
+            ...(filters.eventType ? { eventType: filters.eventType } : {}),
+            ...(filters.scopeIds
+              ? { scopeIds: { hasSome: filters.scopeIds } }
+              : {}),
+          }
+        : undefined,
   };
 }
 
@@ -205,18 +201,24 @@ const includeEvent = { event: true } as const;
 
 function notificationLogRow(
   notification: Prisma.NotificationGetPayload<{ include: typeof includeEvent }>,
+  scoped: boolean,
 ) {
   return {
     id: notification.id,
     eventId: notification.eventId,
     eventType: notification.event.eventType,
-    recipientEmail: notification.recipientEmail,
+    recipientEmail:
+      scoped &&
+      (!notification.recipientUserId ||
+        notification.recipientUserId !== notification.event.affectedUserId)
+        ? ""
+        : notification.recipientEmail,
     locale: notification.locale,
     subject: notification.subject,
     status: notification.status,
     retryCount: notification.retryCount,
-    providerMessageId: notification.providerMessageId,
-    lastError: notification.lastError,
+    providerMessageId: scoped ? null : notification.providerMessageId,
+    lastError: scoped ? null : notification.lastError,
     sentAt: notification.sentAt,
     createdAt: notification.createdAt,
     updatedAt: notification.updatedAt,
@@ -232,7 +234,9 @@ export async function listNotificationLog(
     orderBy: { createdAt: "desc" },
     take: NOTIFICATION_PAGE_SIZE,
   });
-  return notifications.map(notificationLogRow);
+  return notifications.map((notification) =>
+    notificationLogRow(notification, filters.scopeIds !== undefined),
+  );
 }
 
 export async function listNotificationLogPage(
@@ -255,7 +259,9 @@ export async function listNotificationLogPage(
             })
           : [];
       return {
-        notifications: rows.map(notificationLogRow),
+        notifications: rows.map((notification) =>
+          notificationLogRow(notification, filters.scopeIds !== undefined),
+        ),
         page,
         limit: NOTIFICATION_PAGE_SIZE,
         total,

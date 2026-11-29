@@ -9,9 +9,17 @@ import { z } from "zod";
 
 const notificationSettingsBodySchema = z
   .object({
-    enabled: z.boolean(),
+    enabled: z.boolean().optional(),
+    notifyAffectedUser: z.boolean().optional(),
+    notifyActingAdmin: z.boolean().optional(),
+    recipientRoles: z
+      .array(z.enum(Role))
+      .max(3)
+      .transform((roles) => [...new Set(roles)])
+      .optional(),
   })
-  .strict();
+  .strict()
+  .refine((patch) => Object.keys(patch).length > 0);
 
 export async function PATCH(
   request: Request,
@@ -31,7 +39,7 @@ export async function PATCH(
   const parsedBody = await parseJsonBody(
     request,
     notificationSettingsBodySchema,
-    "enabled must be a boolean",
+    "Invalid notification settings",
   );
   if ("error" in parsedBody) return parsedBody.error;
   const body = parsedBody.data;
@@ -39,7 +47,7 @@ export async function PATCH(
   const result = await updateNotificationTypeConfiguration(
     parsedEventType.eventType!,
     auth.user.id,
-    body.enabled,
+    body,
   );
   if ("error" in result) {
     return result.error;

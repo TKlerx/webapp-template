@@ -6,7 +6,11 @@ import {
   loginWithPassword,
   loginWithSso,
 } from "../helpers/auth";
-import { findUserByEmail, seedLocalUser } from "../helpers/db";
+import {
+  findUserCreatedNotificationEvents,
+  findUserByEmail,
+  seedLocalUser,
+} from "../helpers/db";
 
 test("existing local account reused when signing in with SSO for the same email", async ({
   browser,
@@ -44,6 +48,7 @@ test("existing local account reused when signing in with SSO for the same email"
     expect(userAfter?.id).toBe(userBefore?.id);
     expect(userAfter?.authMethod).toBe("BOTH");
     expect(userAfter?.status).toBe("ACTIVE");
+    expect(findUserCreatedNotificationEvents(email)).toHaveLength(0);
   } finally {
     await localContext.close();
     await ssoContext.close();

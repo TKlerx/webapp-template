@@ -125,6 +125,11 @@ resource "azurerm_container_app" "worker" {
         name  = "TEAMS_POLL_INTERVAL_SECONDS"
         value = tostring(var.teams_poll_interval_seconds)
       }
+
+      env {
+        name  = "MAIL_POLL_INTERVAL_SECONDS"
+        value = tostring(var.enable_mail ? var.mail_poll_interval_seconds : 0)
+      }
     }
   }
 }
