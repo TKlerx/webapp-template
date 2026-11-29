@@ -14,6 +14,8 @@
 > **Revision**: 2026-10-15 — Archived specs/019-logging-standardization; consolidated compatible entries and retained original sources and stable IDs.
 > **Revision**: 2026-10-15 — Archived specs/021-ops-health-dashboard; consolidated compatible entries and retained original sources and stable IDs.
 > **Revision**: 2026-10-15 — Archived specs/022-postgresql-only; consolidated compatible entries and retained original sources and stable IDs.
+> **Revision**: 2026-11-29 — Archived specs/023-mantine-migration, folding shared workflow stories and adding the saved-theme, interactive controls, and route-style requirements.
+> **Revision**: 2026-11-29 — Archived specs/024-mantine-ui-completion, extending the notification-log story and shared UI requirements and adding the Assistant and paged API contracts.
 
 ## User Scenarios & Testing
 
@@ -265,6 +267,8 @@ As a user signing in through SSO, I want identity resolution and callback handli
 2. **Given** the identity provider cannot supply verified profile information, **When** the app cannot confirm user identity safely, **Then** sign-in is denied and no session is created.
 3. **Given** a non-production test-only SSO shortcut exists, **When** the app is running in a production-style environment, **Then** that shortcut cannot be used.
 
+Azure sign-in has a single keyboard stop. The anchor opens the existing callback flow with the configured base path and validated return destination. [Source: specs/023-mantine-migration/spec.md -> US10]
+
 ---
 
 ### User Story 11 - Keep Admin Actions Auditable And Consistent (Priority: P3)
@@ -335,6 +339,8 @@ A user views their list of tokens (active, revoked, and expired), sees token nam
 4. **Given** a user renews an active token, **When** the renewal completes, **Then** the system generates a new token value (displayed once), resets the expiration based on the user's chosen duration, and the previous token value immediately stops working.
 5. **Given** a user has reached the active token limit, **When** they attempt to create another token, **Then** the system informs them of the limit and suggests revoking or deleting an existing token. Revoked tokens do not count toward the active token limit.
 6. **Given** a token is revoked, **When** the user attempts to renew it, **Then** the system rejects the renewal (only active tokens can be renewed).
+
+In the web UI, token users can create, reveal, renew, and revoke safely. The lifecycle retains expiry choices, one-time reveal, clipboard handling, confirmation, and predictable focus. [Source: specs/023-mantine-migration/spec.md -> US9]
 
 ---
 
@@ -481,6 +487,8 @@ A user queries the audit trail and exports audit data via the CLI. They can filt
 2. **Given** a configured CLI, **When** the user runs `cli audit export --format json`, **Then** audit data is output as valid JSON to stdout.
 3. **Given** a configured CLI, **When** the user runs `cli audit export --format csv > audit.csv`, **Then** the output is valid CSV that can be opened in a spreadsheet application.
 
+In the web Audit Trail, readers can page, retry, and export with stable focus. Previous, Next, and Retry work across disappearing controls and keep the active filters. CSV and PDF reflect later-page filter context. [Source: specs/023-mantine-migration/spec.md -> US4]
+
 ### User Story 22 - Manage Background Jobs (Priority: P2)
 
 [Source: specs/013-cli-client/spec.md -> User Story 5]
@@ -495,6 +503,8 @@ A user creates, lists, and monitors background jobs via the CLI. They can submit
 
 1. **Given** a configured CLI, **When** the user runs `cli jobs create --type <jobType> --payload '{"key":"value"}'`, **Then** a new job is created and the CLI displays the job ID and initial status.
 2. **Given** existing jobs, **When** the user runs `cli jobs list`, **Then** recent jobs are shown with ID, type, status, and creation time.
+
+In the web Jobs page, operators can read statuses at desktop and mobile widths. Existing role restrictions and server-rendered content hold, and mobile cards and the empty state remain usable. [Source: specs/023-mantine-migration/spec.md -> US6]
 
 ### User Story 23 - Install Shell Completions (Priority: P3)
 
@@ -529,6 +539,8 @@ A platform administrator can configure a Teams destination and send outbound ope
 1. **Given** a platform administrator has saved a valid Teams destination, **When** a supported notification event occurs, **Then** an outbound Teams message is queued and delivered to that destination.
 2. **Given** Teams delivery is globally disabled, **When** a notification event occurs, **Then** no Teams message is sent and the event continues without Teams-side failure.
 
+Teams administrators can manage the web outbound controls. Held and out-of-order requests affect only the active target, and stale responses cannot replace current results. [Source: specs/023-mantine-migration/spec.md -> US14]
+
 
 
 ### User Story 25 - Read Teams Conversation Updates In A Controlled Scope (Priority: P2)
@@ -546,6 +558,8 @@ A platform administrator can enable read-only intake for selected Teams conversa
 1. **Given** read-only intake is enabled for an approved Teams conversation, **When** a new Teams message is posted there, **Then** the message is captured as an inbound record in the application.
 2. **Given** read-only intake is not enabled for a conversation, **When** messages are posted in that conversation, **Then** those messages are not ingested by the system.
 
+Teams administrators can manage inbound subscriptions through the web controls. Loading, empty, failure, and retry states work with the existing subscription and permission contracts. [Source: specs/023-mantine-migration/spec.md -> US15]
+
 
 
 ### User Story 26 - Manage Teams Integration Safety Controls (Priority: P3)
@@ -562,6 +576,8 @@ A platform administrator can view Teams integration status, delivery outcomes, a
 
 1. **Given** Teams integration is active, **When** an administrator views integration management, **Then** they can see current enablement status, configured destinations, and recent delivery/intake outcomes.
 2. **Given** an administrator disables Teams integration, **When** new eligible events or messages occur, **Then** Teams sends and reads stop until re-enabled.
+
+Teams administrators can operate the migrated settings and consent controls. Authorized settings and consent status retain loading, failure, and retry behavior. [Source: specs/023-mantine-migration/spec.md -> US13]
 
 ### User Story 27 - Split Database Credentials By Runtime (Priority: P1)
 
@@ -735,6 +751,8 @@ An administrator copies or shares the dashboard's non-secret diagnostic summary 
 2. **Given** a dashboard health area has degraded status, **When** an operator reads the diagnostic detail, **Then** the detail explains the failing area in plain language without revealing sensitive values.
 3. **Given** an administrator needs to report an issue, **When** they copy the diagnostic summary, **Then** the copied content includes environment/build identifiers and health states without any raw secret values.
 
+Operators can read degraded health and copy diagnostics. Unavailable and degraded fixtures present the expected state, and copying works for authorized users. [Source: specs/023-mantine-migration/spec.md -> US7]
+
 ### User Story 37 - Use The Same Database Everywhere (Priority: P1)
 
 [Source: specs/022-postgresql-only/spec.md -> User Story 1]
@@ -766,7 +784,99 @@ As a developer, I want simple PostgreSQL startup and isolated database tests so 
 2. **Given** a test database, **When** regressions run, **Then** they use isolated PostgreSQL schemas and retain the existing production migration names.
 3. **Given** an ordinary runtime database URL, **When** destructive test setup is requested, **Then** it is not used as an implicit test target.
 
+### User Story 39 - Use the Saved Application Theme (Priority: P1)
+
+[Source: specs/023-mantine-migration/spec.md -> US1]
+
+The saved theme controls the application and native controls.
+
+**Independent Acceptance**: In both opposing browser/app color-scheme combinations, initial HTML, computed dark utilities, and native controls follow the app. The keyboard toggle and reload preserve it.
+
+### User Story 40 - Save Separate Notification Settings (Priority: P1)
+
+[Source: specs/023-mantine-migration/spec.md -> US2]
+
+Administrators can save separate notification settings independently.
+
+**Independent Acceptance**: When two saves finish in reverse order, each control unlocks on its own result. A rejected save retains the confirmed value and supports retry.
+
+### User Story 41 - Filter and Read the Notification Log (Priority: P1)
+
+[Source: specs/023-mantine-migration/spec.md -> US3]
+
+Administrators can filter and read the Mantine notification log.
+
+**Independent Acceptance**: Named filters compose, older responses cannot overwrite newer results, and retry keeps both filters. Keyboard use works and the log scrolls inside its panel on a narrow phone.
+
+A platform administrator can investigate older delivery outcomes without losing the active event and status filters. [Source: specs/024-mantine-ui-completion/spec.md -> US3]
+
+**Acceptance Scenarios**:
+
+1. With more than 50 matching records, including records with identical timestamps, the administrator can reach older matches and return to the previous page. Paging through a fixed fixture has no duplicate or missing rows.
+2. Changing either filter resets to the first page of the revised results. An earlier request that finishes late cannot replace the newer result. A failed page load offers a retry for the same page and filters and leaves a way back to the last successful page.
+3. The interface distinguishes loading, empty, and failed views. Status counters clearly identify the records they summarize. A narrow phone can reach all columns within the log region without making the entire page scroll horizontally.
+
+### User Story 42 - Update Independent User Rows (Priority: P2)
+
+[Source: specs/023-mantine-migration/spec.md -> US5]
+
+User administrators can update independent rows.
+
+**Independent Acceptance**: Two held requests lock only their own rows. Completion or failure of one leaves the other row’s pending state intact.
+
+### User Story 43 - Use Localized Token and Download Controls (Priority: P2)
+
+[Source: specs/023-mantine-migration/spec.md -> US8]
+
+Token users can use localized web downloads and list controls.
+
+**Independent Acceptance**: A non-English locale translates web labels. Literal commands, checksums, responsive layout, and personal and administrator scope are preserved.
+
+### User Story 44 - Keep Native Behavior in Local Auth Forms (Priority: P2)
+
+[Source: specs/023-mantine-migration/spec.md -> US11]
+
+Local auth forms keep native form behavior.
+
+**Independent Acceptance**: Enter submission, autocomplete, error recovery and focus work on login and both password-change paths.
+
+### User Story 45 - Verify Teams Administration Without a Provider (Priority: P3)
+
+[Source: specs/023-mantine-migration/spec.md -> US12]
+
+Teams administrators have repeatable browser coverage.
+
+**Independent Acceptance**: Provider-free tests cover configuration, consent status, outbound targets, and inbound subscriptions.
+
+### User Story 46 - Use the Account Menu and Shared Controls (Priority: P1)
+
+[Source: specs/024-mantine-ui-completion/spec.md -> US1]
+
+Signed-in users can reach their account actions, language and theme settings, and role-appropriate destinations from the avatar menu. People waiting for approval or using the CLI approval page can complete their existing actions.
+
+**Acceptance Scenarios**:
+
+1. Given a keyboard user, opening the account menu, reaching the language submenu, and dismissing it with Escape preserves visible and predictable focus. The same actions are usable by touch at 390 px.
+2. Given an account with a saved locale and theme, menu content remains readable, changing either setting persists across reload, and destinations follow the account's role. Sign-out and CLI approval keep their existing form behavior.
+3. Given a successful notification settings save, the feedback is readable in either theme, announced politely, and does not steal focus.
+4. If the embedded API documentation fails to load, the page still offers a retry that starts a fresh load.
+
+### User Story 47 - Use the Assistant Without Blocking Page Controls (Priority: P1)
+
+[Source: specs/024-mantine-ui-completion/spec.md -> US2]
+
+A signed-in user can open the Assistant, switch or create conversations, and use the composer and voice controls on desktop and mobile.
+
+**Acceptance Scenarios**:
+
+1. At 390 px, the closed launcher stays in the header and the Notifications event filter receives pointer input. Opening the Assistant by keyboard shows the panel within the viewport. Closing it with Escape returns focus to the launcher.
+2. Drafts, conversation history, streamed output, and voice interruptions behave as before across navigation and close/reopen. Browser tests can simulate the provider.
+
 ### Edge Cases
+
+- A filtered result can shrink while the notification log is open. If its current page disappears, offer a return to a valid page and retain the filters. [Source: specs/024-mantine-ui-completion/spec.md -> "A filtered result can shrink while the log is open."]
+- Long labels, email addresses, and notification details remain usable at narrow widths and in a non-English locale. [Source: specs/024-mantine-ui-completion/spec.md -> "Long labels, email addresses, and notification details remain usable at narrow widths and in a non-English locale."]
+- Scope administrators and ordinary users keep their existing notification access restrictions. [Source: specs/024-mantine-ui-completion/spec.md -> "Scope administrators and ordinary users keep their existing access restrictions."]
 
 - The application is deployed under a non-root base path. [Source: specs/020-deploy-smoke-verification/spec.md -> "The application is deployed under a non-root base path."]
 - The application endpoint returns a redirect, timeout, authentication challenge, or non-health response. [Source: specs/020-deploy-smoke-verification/spec.md -> "The application endpoint returns a redirect, timeout, authentication challenge, or non-health response."]
@@ -1056,6 +1166,17 @@ As a developer, I want simple PostgreSQL startup and isolated database tests so 
 - **FR-178**: Destructive test provisioning MUST use an explicit test override or dedicated test default, require a database name ending in `_test`, and never implicitly use the ordinary runtime URL. [Source: specs/022-postgresql-only/spec.md -> FR-005]
 - **FR-179**: Existing local database files and original feature directories MUST be retained; no automatic local-data deletion or implicit data transfer is included. [Source: specs/022-postgresql-only/spec.md -> FR-007]
 - **FR-180**: Current setup documentation, CI, baseline specs and constitution MUST describe the PostgreSQL-only policy. Historical dual-engine planning statements are superseded by this policy. [Source: specs/022-postgresql-only/spec.md -> FR-008]
+
+- **FR-181**: Use the saved app theme for both component libraries and native widgets. Keep the existing SSR defaults, persistence, and shared tokens. [Source: specs/023-mantine-migration/spec.md -> FR-001]
+- **FR-182**: Keep independently actionable settings and rows independently writable. Deduplicate activation while an action is pending, announce localized failures, and retain confirmed values. [Source: specs/023-mantine-migration/spec.md -> FR-002]
+- **FR-183**: Preserve existing filters, paging, export scope, retry, and newest-response behavior. Distinguish loading, empty, and failure states. For notification paging, keep both filters and the exact retry context, let the latest request determine the result, label whether counters describe the displayed page or a wider result set, and keep event-setting saves independent of log loading and failures. [Source: specs/023-mantine-migration/spec.md -> FR-003] [Source: specs/024-mantine-ui-completion/spec.md -> FR-005]
+- **FR-184**: Keep server-rendered shells, authorization, endpoint payloads, and stored state compatible. Retain native forms, semantic HTML including tables, keyboard access, accessible names, focus visibility and return, and localization. In the account menu and shared controls, preserve role-appropriate destinations, saved locale and theme, sign-out, approval and authentication behavior, and keyboard order. Keep the menu surfaces opaque in both themes. [Source: specs/023-mantine-migration/spec.md -> FR-004] [Source: specs/024-mantine-ui-completion/spec.md -> FR-002]
+- **FR-185**: Use Mantine for first-party standard interactive controls and feedback views in migration scope. Load feature styles at their route boundary and use shared app tokens and Tailwind responsive layout. Follow FR-184 for native forms and semantic HTML. Preserve specialized rendering and document the interaction that justifies each exception when Mantine would require reimplementation. The account menu, Assistant, and toast provider stayed in place during the initial migration. The follow-up ports their presentation and retains the specialized behavior documented below. [Source: specs/023-mantine-migration/spec.md -> FR-005] [Source: specs/024-mantine-ui-completion/spec.md -> FR-001]
+- **FR-186**: Preserve token handling and Azure and Teams contract behavior. Browser validation uses disposable PostgreSQL and provider-free Teams fixtures. [Source: specs/023-mantine-migration/spec.md -> FR-006]
+- **FR-187**: Track remaining notification delivery, recipient, scheduler, and scoped-access requirements in Spec 014. [Source: specs/023-mantine-migration/spec.md -> FR-007]
+- **FR-188**: Preserve Assistant conversation, streaming, draft, and voice behavior. Keep all controls reachable at narrow widths and preserve the existing closed-launcher placement on mobile and desktop. [Source: specs/024-mantine-ui-completion/spec.md -> FR-003]
+- **FR-189**: Allow platform administrators to page through notification history with both existing filters applied on the server. Order newest first with a stable tie-breaker and fetch at most 50 records per page. Preserve compatibility for unpaged API callers and the current authorization and redaction rules. [Source: specs/024-mantine-ui-completion/spec.md -> FR-004]
+- **FR-190**: Apply the paging, retry, filter, and export guarantees in FR-183 to Audit Trail, including focus retention and the scope of both CSV and PDF exports. Keep DataTable styles off unrelated routes. Remove migrated legacy UI wrappers and dependencies after checking remaining consumers and build output. [Source: specs/024-mantine-ui-completion/spec.md -> FR-006]
 
 ### Key Entities
 
@@ -2463,6 +2584,14 @@ Rules:
 - **SC-076**: App, worker, configuration and credential regressions pass with the single schema. [Source: specs/022-postgresql-only/spec.md -> SC-003]
 - **SC-077**: A developer can start the local database and app using the documented commands. [Source: specs/022-postgresql-only/spec.md -> SC-004]
 
+- **SC-078**: Both opposing theme combinations pass computed-style and post-reload assertions on a production build. [Source: specs/023-mantine-migration/spec.md -> SC-001]
+- **SC-079**: Reverse-order notification and Users saves, rejected notification saves, and stale log responses pass their regression tests. [Source: specs/023-mantine-migration/spec.md -> SC-002]
+- **SC-080**: Every port passes the applicable role, keyboard, responsive, locale, and failure checks in the feature tasks. The final head passes Validate and Joern before merge. [Source: specs/023-mantine-migration/spec.md -> SC-003]
+- **SC-081**: Production-browser checks cover keyboard use at 390 px and desktop width and touch use at 390 px. The account and Assistant controls are readable and usable in both saved themes and one non-English locale. The 390 px event-filter regression passes. [Source: specs/024-mantine-ui-completion/spec.md -> SC-001]
+- **SC-082**: With at least 51 matching notification records, an administrator can reach an older record and return, change filters while a request is pending, and recover from a failed request. An unauthorized user cannot read a later page. [Source: specs/024-mantine-ui-completion/spec.md -> SC-002]
+- **SC-083**: Audit paging, focus restoration, and downloads pass their regression checks. Users, tokens, and Jobs retain their responsive behavior. [Source: specs/024-mantine-ui-completion/spec.md -> SC-003]
+- **SC-084**: The source inventory accounts for every remaining first-party shadcn/Radix import. Each is removed or recorded with the specialized exception and the interaction that justified it. [Source: specs/024-mantine-ui-completion/spec.md -> SC-004]
+
 ## Assumptions
 
 - **AS-001**: Azure deployment remains the target for this feature. [Source: specs/020-deploy-smoke-verification/spec.md -> "Azure deployment remains the target for this feature."] Azure Container Apps is the default hosted runtime target because the template already separates app, worker, and migration containers. [Source: specs/018-opentofu-azure-infra/spec.md -> "Azure Container Apps is the default hosted runtime target because the template already separates app, worker, and migration containers."]
@@ -2533,6 +2662,10 @@ Rules:
 - **AS-057**: The dashboard belongs inside the existing administrative experience rather than as a standalone public diagnostics page, and should be reachable through avatar admin navigation. [Source: specs/021-ops-health-dashboard/spec.md -> "The dashboard belongs inside the existing administrative experience rather than as a standalone public diagnostics page, and should be reachable through avatar admin navigation."]
 - **AS-058**: The first version includes copyable diagnostic text, not a downloadable diagnostic file. [Source: specs/021-ops-health-dashboard/spec.md -> "The first version includes copyable diagnostic text, not a downloadable diagnostic file."]
 - **AS-059**: The v1 configuration sanity check covers presence/readiness only for authentication, database URL ownership, runtime environment, and build metadata; it must never display raw values. [Source: specs/021-ops-health-dashboard/spec.md -> "The v1 configuration sanity check covers presence/readiness only for authentication, database URL ownership, runtime environment, and build metadata; it must never display raw values."]
+- **AS-060**: The initial Mantine migration is the baseline for the remaining first-party UI ports and the new notification navigation workflow. [Source: specs/024-mantine-ui-completion/spec.md -> "Spec 023 records the completed migration."]
+- **AS-061**: The UI migration preserves server-rendered shells, role checks, data models, Assistant and provider contracts, and notification delivery. Bounded log pagination preserves the legacy caller behavior. [Source: specs/024-mantine-ui-completion/spec.md -> "Server-rendered shells, role checks, data models, Assistant and provider contracts, and notification delivery are outside the migration work."]
+- **AS-062**: The migration retains Tailwind for responsive layout, semantic HTML for structure, and the domain behavior of specialized integrations. [Source: specs/024-mantine-ui-completion/spec.md -> "Keep Tailwind for responsive layout and semantic HTML for structure."]
+- **AS-063**: Implementation sequencing follows Active Specs. Spec 014 remains open. [Source: specs/024-mantine-ui-completion/spec.md -> "Implementation sequencing follows"]
 
 
 
@@ -2801,3 +2934,17 @@ Add an administrator-only Ops Health Dashboard inside the existing dashboard/adm
 Retain the deployed PostgreSQL schema and migration identifiers under the standard Prisma paths. Remove SQLite adapters, bootstrap helpers and worker SQL branches. Reuse the installed PostgreSQL driver, Docker/Rancher and existing test provisioning script; add a small development-only Compose service. Exercise real PostgreSQL using isolated test schemas and update the current baseline and constitution.
 
 [Source: specs/022-postgresql-only/plan.md -> "Summary"]
+
+### Mantine UI
+
+The root layout, global stylesheet, and theme provider share the saved application theme. Tailwind dark utilities and native CSS color-scheme follow the application theme attribute. Dashboard shells stay server-rendered, feature components stay at their route boundaries, and translations stay in `src/i18n/messages/`. Production Playwright tests cover rendered interaction and API integration tests cover persisted behavior and access rules. [Source: specs/023-mantine-migration/plan.md -> "Technical context"] [Source: specs/023-mantine-migration/plan.md -> "Project structure"] [Source: specs/023-mantine-migration/research.md -> "One theme source"] [Source: specs/023-mantine-migration/research.md -> "Verification"]
+
+- Use Mantine Menu and submenu for account navigation, and Mantine buttons for pending sign-out, CLI approval, and Swagger retry. Keep the existing form submissions and the embedded Swagger renderer. The toast provider uses Mantine core Notification with its close button disabled and retains its polite announcements, focus behavior, and roughly three-second dismissal. [Source: specs/024-mantine-ui-completion/plan.md -> "US1 — Account and shared controls."] [Source: specs/024-mantine-ui-completion/research.md -> "Account controls and feedback"]
+- The Assistant uses Mantine buttons, composer, and conversation selector inside the Radix overlay. The Mantine prototype closed on Escape but failed to return focus to the launcher. The retained overlay ignores outside interaction, closes explicitly or on Escape, and preserves the existing voice and history behavior. [Source: specs/024-mantine-ui-completion/research.md -> "Assistant overlay"]
+- Notifications and Audit Trail use Mantine DataTable with separate keyboard-aware pagers outside the scroll region. Users and personal and admin tokens keep Mantine Table until a server-side search, sorting, or paging workflow warrants a change. Background Jobs, Ops Health, and Teams keep their bounded lists, cards, and semantic displays. Revisit Jobs when an operator needs historical filtering or paging beyond the latest 25 records. [Source: specs/024-mantine-ui-completion/spec.md -> "Component and table decisions"] [Source: specs/024-mantine-ui-completion/plan.md -> "US3 — Notifications."]
+
+### Notification Log Paging
+
+- `GET /api/notifications` under the configured base path keeps its existing filter validation and notification row field allowlist. Omitting `page` returns `200 { notifications }` with the latest 50 results and no count query. A valid one-based page returns `200 { notifications, page, limit, total }`, where `limit` is 50, `page` echoes the request, and `total` is the count after both filters. Reject empty, repeated, fractional, nonpositive, and overflowing inputs with `400` in the existing JSON error envelope. The offset `(page - 1) × limit` must fit a signed 32-bit integer. [Source: specs/024-mantine-ui-completion/contracts/notification-log.md -> "GET /api/notifications"] [Source: specs/024-mantine-ui-completion/research.md -> "Notification history"]
+- Count and read with the same filters in one repeatable-read transaction, ordered by `createdAt DESC, id DESC`. The initial server-rendered view uses the same page-one query. A valid request past the end returns an empty array and the actual filtered total. The UI offers the last valid page using `max(1, ceil(total / limit))` and retains the filters. New arrivals can shift offsets across requests. Stable traversal applies to a fixed result set. The query uses the existing Notification row and related event without adding storage or schema. [Source: specs/024-mantine-ui-completion/contracts/notification-log.md -> "Paginated reads use"] [Source: specs/024-mantine-ui-completion/data-model.md -> "Log query"] [Source: specs/024-mantine-ui-completion/research.md -> "Notification history"]
+- Keep the pending or failed log query separate from the last successful query and result. A filter change requests page one, Retry uses the failed query, and Return restores the successful query with its filters. Only the latest request can commit rows, metadata, or error state. The status cards count only committed rows on the displayed page, and settings mutations keep their own pending state. [Source: specs/024-mantine-ui-completion/data-model.md -> "View state"] [Source: specs/024-mantine-ui-completion/data-model.md -> "Page result"]
