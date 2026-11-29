@@ -58,3 +58,8 @@ Tasks with `[P]` may be prepared independently where indicated. All boxes track 
 ## Phase 7: Convergence
 
 - [x] T021 Verify the Mantine Assistant opens in the saved dark theme after switching to German in `tests/e2e/locale-switcher.spec.ts`, per SC-001 (partial).
+
+## Phase 8: Convergence
+
+- [x] T022 Preserve one polite announcement for toasts and leave inline sign-in errors as the focused alerts in `src/components/ui/Toast.tsx`, per US1/AC3 and FR-002 (contradicts).
+- [x] T023 Retire the paging test's platform administrator fixture after use in `tests/e2e/notifications/admin-notifications.spec.ts` so the existing last-admin regression runs in isolation, per SC-003 (partial).

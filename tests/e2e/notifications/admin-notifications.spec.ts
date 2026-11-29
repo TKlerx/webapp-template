@@ -3,6 +3,7 @@ import {
   NotificationEventType,
   NotificationStatus,
   Role,
+  UserStatus,
 } from "../../../generated/prisma/enums";
 import {
   appBasePath,
@@ -16,6 +17,7 @@ import {
   seedNotificationFixture,
   seedNotificationPageFixture,
   seedNotificationTypeConfiguration,
+  updateUserStatus,
 } from "../helpers/db";
 
 function isNotificationQuery(
@@ -238,8 +240,9 @@ test("pages matching notification history and recovers without losing filters", 
     mustChangePassword: false,
   });
   const prefix = `paging-${crypto.randomUUID()}`;
-  const events = seedNotificationPageFixture(prefix);
+  const events: string[] = [];
   try {
+    events.push(...seedNotificationPageFixture(prefix));
     await loginWithPassword(page, email, password);
     await expectOnDashboard(page);
     await openUserMenu(page);
@@ -352,6 +355,7 @@ test("pages matching notification history and recovers without losing filters", 
       finishOlderPage();
     }
   } finally {
+    updateUserStatus(email, UserStatus.INACTIVE);
     deleteNotificationPageFixture(events);
   }
 });

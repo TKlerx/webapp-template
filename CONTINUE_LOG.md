@@ -2230,3 +2230,7 @@ Ported the account menu, shared actions, toast presentation and Assistant contro
 ## 2026-11-29 — Close the Assistant locale coverage gap
 
 Convergence added T021 for the German Assistant with a saved dark theme. The browser regression passed at 390 px after reloading the persisted preference.
+
+## 2026-11-29 — Resolve the full-suite convergence findings
+
+Removed the extra assertive toast role and corrected the paging fixture teardown. Failed-login focus, notification paging, and last-admin protection passed together on the repaired production build.

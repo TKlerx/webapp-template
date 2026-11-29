@@ -41,6 +41,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         {items.map((item) => (
           <Notification
             key={item.id}
+            role="presentation"
             withCloseButton={false}
             classNames={{
               root: "rounded-2xl bg-black px-4 py-3 shadow-lg",

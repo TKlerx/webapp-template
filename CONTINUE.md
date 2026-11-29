@@ -6,6 +6,7 @@
 - Retained Radix Popover for the Assistant overlay. The Mantine prototype closed on Escape but failed to return focus to the launcher. Removed the unused shadcn wrappers and left route-scoped DataTable styles for Audit Trail and Notifications.
 - The 11 shared-control browser cases, focused Assistant and Audit Trail cases, and the corrected paging regression passed on Chromium with disposable PostgreSQL. Voice used simulated provider events. All 392 Vitest tests passed with the repository's Python version on PATH. T020 tracks final validation and PR evidence.
 - Convergence found a gap in Assistant coverage for a non-English locale and saved dark theme. The German locale browser test now persists dark mode, reloads, and verifies the Assistant bounds and composer at 390 px.
+- Full validation found an assertive toast announcement and an active paging admin fixture left behind. The toast now uses the existing polite live region, and the paging test inactivates its admin in teardown. The focused browser rerun passed all three affected cases in order.
 
 ## Mantine UI completion plan and tasks (2026-11-29)
 
