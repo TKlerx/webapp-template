@@ -94,7 +94,7 @@
     "dependency-cruiser": "^18.1.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.0",
-    "eslint-plugin-sonarjs": "^4.2.0",
+    "eslint-plugin-sonarjs": "^4.2.3",
     "jscpd": "^5.0.14",
     "postcss": "^8.5.26",
     "prettier": "^3.9.6",
