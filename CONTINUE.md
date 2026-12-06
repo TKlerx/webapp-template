@@ -1,5 +1,9 @@
 # Continue
 
+## 2026-12-06 — minimatch security update
+
+- Updated minimatch to `11.0.10` and SonarJS to `4.2.3`. Kept the Stryker override and removed the general minimatch override.
+
 ## Shared mailbox notification implementation (2026-11-29)
 
 - Spec 014 on `codex/spec-014-notifications` now queues first-time Azure SSO and scope-assignment notifications. The worker records each attempt and uses exponential backoff with at most three attempts, provider-aware pacing, and a platform-admin alert for mailbox authentication failures.

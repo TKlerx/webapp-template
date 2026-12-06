@@ -2256,3 +2256,7 @@ Recorded the remaining notification events, delivery reliability, scoped history
 ## 2026-11-29 — Implement Spec 014 shared mailbox notifications
 
 Completed the outbound event producers, exponential retries, durable delivery attempts, recipient rules, scoped history, direct lookup, and periodic mailbox polling. Verified the worker on disposable PostgreSQL and exercised SSO, notification settings, and log access in production Chromium. T038 remains open for delivery and intake measurements on an authorized mailbox, with closure tracked by T032.
+
+## 2026-12-06 — minimatch security update
+
+- Updated minimatch to `11.0.10` and SonarJS to `4.2.3`. Kept the Stryker override and removed the general minimatch override.
