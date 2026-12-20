@@ -11,6 +11,7 @@ allowBuilds:
   unrs-resolver: true
 
 overrides:
+  "semver@>=7.0.0 <7.8.6": 7.8.6
   "effect@<=3.22.0": "3.22.1"
   # Keep Stryker on the patched runtime dependencies.
   "@stryker-mutator/core>minimatch": 11.0.10
