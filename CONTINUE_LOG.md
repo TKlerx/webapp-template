@@ -2277,3 +2277,7 @@ Completed the outbound event producers, exponential retries, durable delivery at
 ## 2026-12-30 — Dependabot alert 128
 
 - For GHSA-p9q2-3w37-w9wr, replaced the Stryker-only minimatch 11.0.10 pin with `^11.0.25` and refreshed all three development consumers to 11.0.28. The release cooldown and unrelated 3.x consumers are unchanged. Revisit the override when Stryker accepts a patched version natively.
+
+## 2026-12-30 — Dependabot alert 129
+
+- For GHSA-2xrw-5p2q-h55j, refreshed the development dependency `js-yaml` from 4.3.2 to 4.3.3 with `pnpm update js-yaml --depth 100 --lockfile-only`. This fits the existing `@eslint/eslintrc` range without an override or cooldown exception.
