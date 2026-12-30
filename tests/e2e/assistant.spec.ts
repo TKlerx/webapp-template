@@ -5,6 +5,7 @@ import {
   expectOnDashboard,
   loginWithPassword,
 } from "./helpers/auth";
+import { assistantLauncher } from "./helpers/assistant";
 import { seedLocalUser } from "./helpers/db";
 
 test.use({ hasTouch: true });
@@ -61,10 +62,7 @@ test("assistant opens on the dashboard and retains conversation while navigating
   });
   await loginWithPassword(page, "assistant-test@example.com", "TestPass123!");
   await expectOnDashboard(page);
-  const launcher = page.getByRole("button", {
-    name: "Open assistant",
-    exact: true,
-  });
+  const launcher = await assistantLauncher(page);
   const panel = page.getByRole("dialog", { name: "Assistant", exact: true });
   const close = panel.getByRole("button", { name: "Close assistant" });
   await launcher.press("Enter");
@@ -232,9 +230,8 @@ test("native voice streams into chat, runs authenticated tools and interrupts wi
     );
   await loginWithPassword(page, "assistant-voice@example.com", "TestPass123!");
   await expectOnDashboard(page);
-  await page
-    .getByRole("button", { name: "Open assistant", exact: true })
-    .click();
+  const launcher = await assistantLauncher(page);
+  await launcher.click();
   await page
     .getByRole("button", { name: "New conversation", exact: true })
     .click();
