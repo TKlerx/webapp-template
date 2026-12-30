@@ -13,7 +13,7 @@ import tempfile
 import tomllib
 
 ROOT = Path(__file__).resolve().parent
-QUICK = ["typecheck", "mypy"]
+QUICK = ["typecheck", "ty"]
 QUALITY = [
     "input-validation", "lint", "prettier", "architecture", "duplication",
     "python-quality", "cli-quality", "semgrep", "runtime-credentials", "logging-guard",
@@ -235,10 +235,14 @@ def check(name, mode):
         LOCAL[name]()
     elif name in SCRIPTS:
         run("pnpm", "run", SCRIPTS[name], env={**os.environ, "PYTHONUTF8": "1"})
-    elif name in ("mypy", "pytest"):
+    elif name == "ty":
+        run("uv", "run", "--locked", "ty", "check", "src", "tests", cwd=worker)
+        # ty checks untyped bodies but does not require signatures in quick mode.
+        run("uv", "run", "--locked", "ruff", "check", "--select", "ANN", "--ignore", "ANN401",
+            "src", "tests", cwd=worker)
+    elif name == "pytest":
         run("uv", "run", name, "--version", cwd=worker)
-        options = ["--strict", "."] if name == "mypy" else ["-x", "--tb=short", "-q"]
-        run("uv", "run", name, *options, cwd=worker)
+        run("uv", "run", name, "-x", "--tb=short", "-q", cwd=worker)
     elif name == "prettier":
         require(any((ROOT / "node_modules/.bin" / exe).is_file() for exe in ("prettier", "prettier.cmd")),
                 "Prettier required; run pnpm install --frozen-lockfile")

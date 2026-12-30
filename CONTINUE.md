@@ -1,5 +1,9 @@
 # Continue
 
+## 2026-12-30 — Worker typing (#81)
+
+- Run `python validate.py partial ty` for worker type and annotation checks. See the [worker guide](worker/README.md) for strictness differences.
+
 ## 2026-12-30 — Python validation runner
 
 - Use `python validate.py full --plan` to inspect the gates and `partial` to rerun named checks. PowerShell and shell wrappers remain available. See [validation modes](specs/base/testing-and-quality.md#validation-modes).

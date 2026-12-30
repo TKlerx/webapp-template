@@ -83,8 +83,12 @@ flowchart TD
 
 ## Validation Modes
 
-`python validate.py` defaults to `all`. `quick` checks TypeScript and strict
-worker mypy. `partial CHECK...` runs only named checks, once in request order.
+`python validate.py` defaults to `all`. `quick` checks TypeScript and runs
+`uv run --locked ty check src tests` followed by Ruff annotation checks
+in `worker`. The same pair of checks is required
+in `all`, `commit` and CI's `full` phase. See the [worker guide](../../worker/README.md)
+for strictness differences and Ruff annotation checks.
+`partial CHECK...` runs only named checks, once in request order.
 `--list` shows names, `--plan` previews without executing, and `--json` reserves
 stdout for one report. Unknown selections fail before execution (exit 2).
 Required checks fail closed and independent checks continue (exit 1 on failure).

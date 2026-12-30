@@ -28,9 +28,29 @@ packages = ["src/starter_worker"]
 line-length = 100
 target-version = "py312"
 
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.analysis]
+strict-equality-semantics = true
+
+[tool.ty.rules]
+dynamic-function-decorator-return = "error"
+missing-type-argument = "error"
+possibly-unresolved-reference = "error"
+unsound-return = "error"
+unsupported-dynamic-base = "error"
+redundant-cast = "error"
+redundant-condition = "error"
+unused-ignore-comment = "error"
+unused-type-ignore-comment = "error"
+
 [tool.ruff.lint]
 select = ["E", "F", "B", "S"]
-ignore = ["E501"]
+extend-select = ["ANN", "PYI"]
+preview = true
+# Require annotations, but allow explicit Any at dynamic boundaries.
+ignore = ["E501", "ANN401"]
 
 [tool.ruff.lint.per-file-ignores]
 # Assertions are test expectations; production assertions remain flagged.
@@ -40,10 +60,10 @@ ignore = ["E501"]
 dev = [
     "bandit>=1.9.4",
     "complexipy>=5.3.0",
-    "mypy>=1.16.0",
     "pytest>=8.4.0",
     "radon>=6.0.1",
     "ruff>=0.15.11",
+    "ty>=1.0.0",
     "xenon>=0.9.3",
 ]
 mutation = [
