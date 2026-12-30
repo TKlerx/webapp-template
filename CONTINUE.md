@@ -1,5 +1,9 @@
 # Continue
 
+## 2026-12-30 — Dependabot alert 129
+
+- Check `pnpm why js-yaml` for the patched 4.3.3 resolution under `@eslint/eslintrc`. The registry audit did not flag the previous 4.3.2 lock.
+
 ## 2026-12-30 — Dependabot alert 128
 
 - The development lock now resolves minimatch 11.0.28 for Stryker, TypeScript ESLint and SonarJS. Use `pnpm audit` without `--prod` to verify these paths.
