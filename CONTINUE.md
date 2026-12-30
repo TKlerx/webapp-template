@@ -1,5 +1,9 @@
 # Continue
 
+## 2026-12-30 — Dependabot alert 128
+
+- The development lock now resolves minimatch 11.0.28 for Stryker, TypeScript ESLint and SonarJS. Use `pnpm audit` without `--prod` to verify these paths.
+
 ## 2026-12-30 — Worker typing (#81)
 
 - Run `python validate.py partial ty` for worker type and annotation checks. See the [worker guide](worker/README.md) for strictness differences.

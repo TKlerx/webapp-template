@@ -2273,3 +2273,7 @@ Completed the outbound event producers, exponential retries, durable delivery at
 
 - Production now needs distinct database roles. Follow the [ownership transition](docs/runtime-credentials.md#postgresql-rollout) before upgrading a shared login. Referenced users and scopes cannot be hard-deleted or renumbered.
 - Azure and Compose reconcile runtime permissions after migration. `node --test tests/integration/audit-runtime.test.mjs` verifies fresh and upgraded PostgreSQL with actual logins.
+
+## 2026-12-30 — Dependabot alert 128
+
+- For GHSA-p9q2-3w37-w9wr, replaced the Stryker-only minimatch 11.0.10 pin with `^11.0.25` and refreshed all three development consumers to 11.0.28. The release cooldown and unrelated 3.x consumers are unchanged. Revisit the override when Stryker accepts a patched version natively.
