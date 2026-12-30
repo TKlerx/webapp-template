@@ -110,7 +110,7 @@ An operator can run a lightweight validation check that catches obvious wrong-ru
 ### Assumptions
 
 - This template remains optimized for small internal deployments and Docker-first production-style validation.
-- Database role separation may initially be represented by separate URLs and docs even if local Compose still points them at the same Postgres container user.
+- Only `compose.dev.yml` may use a shared database login. Production Compose and Azure require distinct bootstrap, migration, app and worker identities.
 - Hosted cloud-specific managed identity work is out of scope for this starter-sized spec unless a downstream deployment adds it.
 - Existing route/auth code separation is already complete through spec 011 and is not repeated here.
 
@@ -123,3 +123,5 @@ An operator can run a lightweight validation check that catches obvious wrong-ru
 - **SC-003**: The app runtime has zero undocumented migration-only database credentials in its production-style environment.
 - **SC-004**: Validation catches at least one deliberately introduced wrong-runtime database credential and one worker-only secret exposure before deployment.
 - **SC-005**: Existing validation for app tests, worker tests, and Docker Compose config remains green after the separation work.
+- **SC-006** (#80): On fresh and upgraded PostgreSQL, the app may insert known or anonymous events and read history for authorized lists and exports. The worker has no audit access. Neither runtime can update, delete, truncate, alter or drop history. Repeated deployment preserves this and existing business and queue access.
+- **SC-007**: Referenced users and scopes cannot be hard-deleted or have IDs changed. Unattributed records remain valid. Audit-write failure handling and API authorization are unchanged.

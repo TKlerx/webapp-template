@@ -135,6 +135,9 @@ jobs:
       - name: Generate Prisma client
         run: pnpm run prisma:generate
 
+      - name: Verify append-only history with disposable PostgreSQL logins
+        run: node --test tests/integration/audit-runtime.test.mjs
+
       - name: Provision isolated PostgreSQL test database
         env:
           E2E_PROVISION_DOCKER: "1"

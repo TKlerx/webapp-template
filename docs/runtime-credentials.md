@@ -21,6 +21,7 @@ This document maps sensitive runtime settings to the process that should receive
 | `APP_INTERNAL_URL`                     | worker            | App base URL including BASE_PATH                              | Worker Teams sends                                |           |
 | `APP_DATABASE_URL`                     | app               | Runtime app database access                                   | Docker/prod app runtime                           |           |
 | `WORKER_DATABASE_URL`                  | worker            | Worker job queue and background integration database access   | Docker/prod worker runtime                        |           |
+| `POSTGRES_ADMIN_DATABASE_URL`          | migration         | Create and maintain database logins                           | Provisioning only                                 |           |
 | `MIGRATION_DATABASE_URL`               | migration         | Prisma migration and initial-admin seed database access       | Docker/prod migration runtime                     |           |
 | `DATABASE_URL`                         | local-development | PostgreSQL local configuration and Prisma compatibility       | Local development, internal service compatibility |           |
 | `BETTER_AUTH_SECRET`                   | app               | Session signing and Better Auth runtime secret                | App runtime                                       |           |
@@ -79,6 +80,9 @@ This document maps sensitive runtime settings to the process that should receive
 | worker    | `WORKER_MAX_ATTEMPTS`                  |           |
 | worker    | `WORKER_RETRY_BACKOFF_SECONDS`         |           |
 | worker    | `WORKER_STALE_LOCK_SECONDS`            |           |
+| migration | `POSTGRES_ADMIN_DATABASE_URL`          |           |
+| migration | `APP_DATABASE_URL`                     | EX-004    |
+| migration | `WORKER_DATABASE_URL`                  | EX-004    |
 | migration | `MIGRATION_DATABASE_URL`               |           |
 | migration | `DATABASE_URL`                         |           |
 | migration | `INITIAL_ADMIN_EMAIL`                  |           |
@@ -88,9 +92,24 @@ This document maps sensitive runtime settings to the process that should receive
 
 | ID     | Settings                                                             | Owner               | Rationale                                                                                                                          | Compensating Control                                                                                                                    | Review Date | Status   |
 | ------ | -------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------- | -------- |
+| EX-004 | `APP_DATABASE_URL`, `WORKER_DATABASE_URL`                            | Template maintainer | Provision the configured runtime logins and reconcile grants.                                                                      | Only the short-lived migration service gets both URLs; never pass administrator credentials to either runtime.                          | 2027-06-30  | accepted |
 | EX-003 | `TEAMS_DELIVERY_SHARED_SECRET`                                       | Template maintainer | Worker requests delivery through the app, which alone decrypts and refreshes delegated grants.                                     | Dedicated random secret; endpoint accepts claimed Teams job IDs only and never returns tokens. Grant key remains app-only.              | 2026-12-31  | accepted |
 | EX-001 | `AZURE_AD_CLIENT_ID`, `AZURE_AD_CLIENT_SECRET`, `AZURE_AD_TENANT_ID` | Template maintainer | Current Teams app-permission worker paths reuse the Microsoft identity settings that also support SSO and delegated Teams consent. | Values are explicit in both app and worker env blocks; downstream apps can split Teams credentials when their tenant model supports it. | 2026-12-31  | accepted |
 | EX-002 | `TEAMS_ENABLED`                                                      | Template maintainer | The app needs this flag for admin/UI behavior and the worker needs it to decide whether polling should run.                        | Non-secret feature flag only; worker-only cadence remains separate.                                                                     | 2026-12-31  | accepted |
+
+## PostgreSQL rollout
+
+For production Compose, supply four distinct login URLs for the **same database** in the `public` schema. Use `postgresql://ROLE:ENCODED_PASSWORD@postgres:5432/DB_NAME`, replacing each placeholder. `POSTGRES_ADMIN_DATABASE_URL` must match the server administrator (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`). Give `MIGRATION_DATABASE_URL` a dedicated object owner, and use separate unprivileged logins without memberships for `APP_DATABASE_URL` and `WORKER_DATABASE_URL`. Only local `compose.dev.yml` retains the single `DATABASE_URL` path.
+
+**Before upgrading a shared login:**
+
+1. Stop app and worker using the previous release, drain connections, and verify a restorable backup. Record the audit row count and existing object owners. Do not change the initialized volume's bootstrap user by editing Compose settings.
+2. Configure the four URLs, build the new migration image and run `pnpm docker run --rm --entrypoint node migrate scripts/postgres-provision-roles.mjs` to create the logins without applying migrations. Do not reuse the old administrator as a runtime login.
+3. As the database administrator, transfer the application's tables (including `_prisma_migrations` and `"AuditEntry"`), sequences and enum types to the migration role. For example, use `ALTER TABLE public."AuditEntry" OWNER TO app_migrator;` and `ALTER TYPE public."AuditAction" OWNER TO app_migrator;` with your actual role. Inventory objects with `\dt+ public.*`, `\ds+ public.*` and `\dT+ public.*` in psql. Do not reassign the administrator's unrelated objects. Retire the old shared credential or rotate it and restrict it to administration.
+4. Run `pnpm docker run --rm migrate`. Both Compose and Azure use `scripts/postgres-deploy.mjs`: bootstrap roles, verify Prisma status, migrate as owner, then reconcile as owner before seeding. On failure keep runtimes stopped, correct ownership or unsafe memberships, and rerun. After restore, the archived owners must exist; for legacy backups repeat the transfer before startup.
+5. Confirm the row count, owner and grants (`\dp public."AuditEntry"`): app SELECT/INSERT only, worker and PUBLIC none. Start runtimes with `pnpm docker up -d app worker`. Each schema deployment must reconcile again; new tables no longer inherit blanket runtime access. Reproduce the permission checks with `node --test tests/integration/audit-runtime.test.mjs` (disposable Docker only).
+
+Use deactivation instead of deleting referenced users. Neither a user nor scope referenced by an event can be deleted or renumbered. Anonymous events remain valid. These controls protect stored history from runtime writes, not from administrators or the migration owner; they do not change what happens when recording an event fails.
 
 ## Production-Style Rules
 

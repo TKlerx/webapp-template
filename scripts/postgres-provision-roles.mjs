@@ -1,12 +1,5 @@
 import { Client } from "pg";
 
-const requiredEnv = [
-  "POSTGRES_ADMIN_DATABASE_URL",
-  "APP_DATABASE_URL",
-  "WORKER_DATABASE_URL",
-  "MIGRATION_DATABASE_URL",
-];
-
 function readRequiredEnv(name) {
   const value = process.env[name]?.trim();
   if (!value) {
@@ -17,11 +10,22 @@ function readRequiredEnv(name) {
 
 function parseRoleUrl(name) {
   const databaseUrl = new URL(readRequiredEnv(name));
+  if (
+    !["postgres:", "postgresql:"].includes(databaseUrl.protocol) ||
+    [...databaseUrl.searchParams.keys()].some((key) =>
+      ["user", "host", "port", "database", "options"].includes(key),
+    ) ||
+    (databaseUrl.searchParams.get("schema") ?? "public") !== "public"
+  )
+    throw new Error(
+      `${name} must target PostgreSQL public without connection overrides`,
+    );
   if (!databaseUrl.username || !databaseUrl.password) {
     throw new Error(`${name} must include username and password`);
   }
 
   return {
+    target: `${databaseUrl.hostname}:${databaseUrl.port || 5432}${databaseUrl.pathname}`,
     username: decodeURIComponent(databaseUrl.username),
     password: decodeURIComponent(databaseUrl.password),
   };
@@ -58,15 +62,21 @@ async function grantRuntimeAccess(client, role, migrationRole) {
   const roleName = quoteIdentifier(role.username);
   const migrationRoleName = quoteIdentifier(migrationRole.username);
 
-  await client.query(`grant usage on schema public to ${roleName}`);
+  const { rows } = await client.query(`SELECT tablename FROM pg_tables
+    WHERE schemaname='public' AND tablename NOT IN ('AuditEntry','_prisma_migrations')`);
+  for (const { tablename } of rows) {
+    await client.query(
+      `grant select, insert, update, delete on public.${quoteIdentifier(tablename)} to ${roleName}`,
+    );
+  }
   await client.query(
-    `grant select, insert, update, delete on all tables in schema public to ${roleName}`,
+    `revoke all on public."AuditEntry" from public, ${roleName}`,
+  );
+  await client.query(
+    `grant select, insert on public."AuditEntry" to ${roleName}`,
   );
   await client.query(
     `grant usage, select, update on all sequences in schema public to ${roleName}`,
-  );
-  await client.query(
-    `alter default privileges for role ${migrationRoleName} in schema public grant select, insert, update, delete on tables to ${roleName}`,
   );
   await client.query(
     `alter default privileges for role ${migrationRoleName} in schema public grant usage, select, update on sequences to ${roleName}`,
@@ -88,15 +98,12 @@ const workerTableGrants = {
 async function grantWorkerAccess(client, worker, migration) {
   const workerRole = quoteIdentifier(worker.username);
   const migrationRole = quoteIdentifier(migration.username);
-  await client.query(`grant usage on schema public to ${workerRole}`);
+
   await client.query(
     `revoke all on all tables in schema public from ${workerRole}`,
   );
   await client.query(
     `revoke all on all sequences in schema public from ${workerRole}`,
-  );
-  await client.query(
-    `alter default privileges for role ${migrationRole} in schema public revoke all on tables from ${workerRole}`,
   );
   await client.query(
     `alter default privileges for role ${migrationRole} in schema public revoke all on sequences from ${workerRole}`,
@@ -112,41 +119,91 @@ async function grantWorkerAccess(client, worker, migration) {
   }
 }
 
+async function bootstrap(client, { app, worker, migration }) {
+  for (const role of [app, worker, migration])
+    await ensureLoginRole(client, role);
+  await client.query(
+    `grant create, usage on schema public to ${quoteIdentifier(migration.username)}`,
+  );
+  await client.query(
+    `grant usage on schema public to ${quoteIdentifier(app.username)}, ${quoteIdentifier(worker.username)}`,
+  );
+}
+
+async function reconcile(client, roles) {
+  const {
+    rows: [owner],
+  } = await client.query(`SELECT tableowner FROM pg_tables
+    WHERE schemaname='public' AND tablename='AuditEntry' AND tableowner=current_user`);
+  if (owner?.tableowner !== roles.migration.username)
+    throw new Error("AuditEntry ownership must belong to the migration role");
+  const runtime = [roles.app.username, roles.worker.username];
+  // Dedicated logins: even NOINHERIT membership can permit SET ROLE.
+  const unsafe = await client.query(
+    `SELECT 1 FROM pg_roles r
+    WHERE r.rolname=ANY($1) AND (r.rolsuper OR r.rolcreaterole OR r.rolbypassrls
+      OR EXISTS (SELECT FROM pg_auth_members WHERE member=r.oid)
+      OR EXISTS (SELECT FROM pg_database WHERE datname=current_database() AND datdba=r.oid)
+      OR EXISTS (SELECT FROM pg_namespace WHERE nspname='public' AND nspowner=r.oid))`,
+    [runtime],
+  );
+  if (unsafe.rowCount)
+    throw new Error(
+      "Unsafe runtime role: use unprivileged logins without memberships or ownership",
+    );
+  // Schema-local revokes cannot undo global default grants.
+  const grantees = runtime.map(quoteIdentifier).join(", ");
+  for (const scope of ["", "in schema public"]) {
+    await client.query(
+      `alter default privileges ${scope} revoke all on tables from public, ${grantees}`,
+    );
+  }
+  await grantRuntimeAccess(client, roles.app, roles.migration);
+  await grantWorkerAccess(client, roles.worker, roles.migration);
+  const excess = await client.query(
+    `SELECT 1 FROM pg_roles r WHERE rolname=ANY($1) AND (
+    has_table_privilege(r.oid,'public."AuditEntry"','UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(r.oid,'public."AuditEntry"','UPDATE,REFERENCES')
+    OR (rolname=$2 AND has_any_column_privilege(r.oid,'public."AuditEntry"','SELECT,INSERT'))
+    OR (rolname=$3 AND NOT (has_table_privilege(r.oid,'public."AuditEntry"','SELECT')
+      AND has_table_privilege(r.oid,'public."AuditEntry"','INSERT'))))`,
+    [runtime, roles.worker.username, roles.app.username],
+  );
+  if (excess.rowCount)
+    throw new Error("Unsafe runtime privileges on AuditEntry");
+}
+
 async function main() {
   const roles = {
     app: parseRoleUrl("APP_DATABASE_URL"),
     worker: parseRoleUrl("WORKER_DATABASE_URL"),
     migration: parseRoleUrl("MIGRATION_DATABASE_URL"),
   };
-  if (new Set(Object.values(roles).map((role) => role.username)).size !== 3) {
+  const post = process.argv.includes("--reconcile");
+  const logins = Object.values(roles);
+  if (!post) logins.push(parseRoleUrl("POSTGRES_ADMIN_DATABASE_URL"));
+  if (
+    new Set(logins.map((role) => role.username)).size !== logins.length ||
+    logins.some((role) => role.target !== roles.migration.target)
+  ) {
     throw new Error(
-      "Cloud runtime provisioning requires distinct app, worker and migration roles.",
+      "Provisioning requires distinct roles on the same database",
     );
   }
-
   const client = new Client({
-    connectionString: readRequiredEnv("POSTGRES_ADMIN_DATABASE_URL"),
+    connectionString: readRequiredEnv(
+      post ? "MIGRATION_DATABASE_URL" : "POSTGRES_ADMIN_DATABASE_URL",
+    ),
   });
-
   await client.connect();
-
   try {
     await client.query("begin");
-
-    if (!process.argv.includes("--worker-grants-only")) {
-      for (const role of Object.values(roles)) {
-        await ensureLoginRole(client, role);
-      }
-      const migrationRoleName = quoteIdentifier(roles.migration.username);
-      await client.query(
-        `grant create, usage on schema public to ${migrationRoleName}`,
-      );
-      await grantRuntimeAccess(client, roles.app, roles.migration);
-    }
-    await grantWorkerAccess(client, roles.worker, roles.migration);
-
+    if (post) await reconcile(client, roles);
+    else await bootstrap(client, roles);
     await client.query("commit");
-    console.log("PostgreSQL runtime roles provisioned.");
+    console.log(
+      post ? "PostgreSQL grants reconciled." : "PostgreSQL logins provisioned.",
+    );
   } catch (error) {
     await client.query("rollback");
     throw error;
@@ -156,6 +213,10 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(error);
+  console.error(
+    error.code
+      ? `PostgreSQL provisioning failed (${error.code})`
+      : error.message,
+  );
   process.exitCode = 1;
 });

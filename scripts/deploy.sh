@@ -31,10 +31,7 @@ step "Build app and migration images"
 node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" build app migrate
 
 step "Start PostgreSQL"
-node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" up -d postgres
-
-step "Prisma pre-deploy verification"
-node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" run --rm --entrypoint sh migrate -lc "node scripts/prisma-predeploy-check.js"
+node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" up -d --wait postgres
 
 step "Pre-deploy PostgreSQL backup"
 BACKUP_KEEP_COUNT="${BACKUP_KEEP_COUNT:-5}" sh ./scripts/backup-postgres.sh
@@ -77,8 +74,8 @@ else
   printf 'CLI_RELEASES_BUILD_DURING_DEPLOY is not true/docker and CLI_RELEASES_SOURCE_DIR is not set; keeping existing artifacts in %s\n' "${CLI_RELEASES_HOST_DIR:-./data/cli-releases}"
 fi
 
-step "Prisma migrate deploy"
-node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" run --rm --entrypoint ./node_modules/.bin/prisma migrate migrate deploy --config prisma.config.ts
+step "Provision, verify, migrate and reconcile PostgreSQL grants"
+node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" run --rm migrate
 
 step "Rebuild and restart app + worker"
 node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" up -d --build app worker

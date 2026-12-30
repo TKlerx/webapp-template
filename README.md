@@ -52,7 +52,7 @@ the New and Delete buttons to start fresh or remove a conversation. Starter
 tools open supported pages, read your profile, and list job statuses through
 the existing permission checks.
 
-Apply migrations with `pnpm exec prisma migrate deploy` before deploying this
+Apply migrations through the [deployment flow](#docker-deployment) before deploying this
 version: saved history requires the new `AssistantConversation` table. Each
 conversation stores up to 100 text turns; the selector shows the 50 most recently
 updated conversations. Only the owner can read or change a conversation.
@@ -264,8 +264,8 @@ For database-backed tests, run `node scripts/ensure-e2e-db.mjs` once before `pnp
 ## Docker Deployment
 
 - Local development and Docker deployments both use PostgreSQL.
-- Put Docker-only PostgreSQL and initial admin values in `.env.docker` using `.env.docker.example` as the template, then start Docker with `pnpm docker up`.
-- Production-style Docker uses separate database URL names by runtime: `APP_DATABASE_URL`, `WORKER_DATABASE_URL`, and `MIGRATION_DATABASE_URL`.
+- Before upgrading a shared login, [transfer ownership and split the roles](docs/runtime-credentials.md#postgresql-rollout). Put Docker-only settings in `.env.docker`, then start with `pnpm docker up`.
+- Production requires distinct `POSTGRES_ADMIN_DATABASE_URL`, `APP_DATABASE_URL`, `WORKER_DATABASE_URL` and `MIGRATION_DATABASE_URL`. The migration service provisions logins and reconciles grants after Prisma; running Prisma alone does not install runtime permissions.
 - Docker services receive explicit allowlisted environment variables; the Postgres container only receives `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD`.
 - `pnpm docker build app migrate worker` builds the production app, migration, and worker images.
 - `pnpm docker up -d worker` starts the Python background worker against the same Postgres database.

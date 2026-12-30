@@ -71,18 +71,12 @@ node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" stop ap
 
 step "Restore PostgreSQL dump"
 node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" exec -T "$POSTGRES_SERVICE" \
-  sh -c 'exec pg_restore --single-transaction --clean --if-exists --no-owner -U "${1:-$POSTGRES_USER}" -d "${2:-$POSTGRES_DB}"' \
+  sh -c 'exec pg_restore --single-transaction --clean --if-exists -U "${1:-$POSTGRES_USER}" -d "${2:-$POSTGRES_DB}"' \
   sh "${POSTGRES_USER:-}" "${POSTGRES_DB:-}" <&3
 exec 3<&-
 
-step "Prisma pre-deploy verification"
-node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" run --rm --entrypoint sh migrate -lc "node scripts/prisma-predeploy-check.js"
-
-step "Prisma migrate deploy"
-node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" run --rm --entrypoint ./node_modules/.bin/prisma migrate migrate deploy --config prisma.config.ts
-
-step "Seed initial admin if needed"
-node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" run --rm --entrypoint sh migrate -lc "node scripts/seed-initial-admin.mjs"
+step "Verify, migrate, reconcile PostgreSQL grants and seed"
+node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" run --rm migrate
 
 if [ "$RESTORE_RESTART_SERVICES" = "true" ]; then
   step "Restart app + worker"
