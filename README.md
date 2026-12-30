@@ -134,19 +134,29 @@ Guidelines:
 
 ## Validation
 
-`pnpm run validate` and `pnpm run validate:full` invoke `validate.ps1 all` and
-`validate.ps1 full`, respectively. CI uses the same full entry point. Install
-worker development tools with `cd worker; uv sync --all-groups --locked`.
-Missing mypy, pytest, Prettier, or E2E specs fail their required phases;
-`full` also blocks production dependency audit failures.
+Use Python 3.11+ (`python` on PATH for pnpm scripts). `pnpm run validate`
+uses `all`; `pnpm run validate:full` and CI use `full`. The shell and PowerShell
+entry points forward to Python. Install the pinned pnpm dependencies, generate
+the Prisma client and run `uv sync --all-groups --locked` in `worker` first.
 
-```powershell
-.\validate.ps1 precommit
-.\validate.ps1 prepush
-.\validate.ps1 all
-.\validate.ps1 e2e
-.\validate.ps1 full
+```sh
+python validate.py --list
+python validate.py quick
+python validate.py partial typecheck ty
+python validate.py full --plan --json
+python validate.py precommit
+python validate.py prepush
+python validate.py all
+python validate.py e2e
+python validate.py full
 ```
+
+`--json` sends progress and child output to stderr. Exit codes: 0 success or
+preview, 1 failed checks, 2 invalid selection. `full` adds production audits,
+the existing Docker supply-chain audit (requires `pwsh`) and Playwright to
+`all`. Missing tools fail required checks. Only the interactive `commit` phase
+can stage, commit and push. Run the runner tests with
+`python -B -m unittest discover -s scripts -p test_validate.py`.
 
 Playwright E2E defaults to a local PostgreSQL container named
 `webapp-template-e2e-postgres` on host port `55432`. Playwright creates a
@@ -293,9 +303,9 @@ For database-backed tests, run `node scripts/ensure-e2e-db.mjs` once before `pnp
 
 ## Dependency Safety
 
-- pnpm is configured with a 7-day package release delay through `.npmrc`
+- pnpm requires a minimum release age of 4,320 minutes in `pnpm-workspace.yaml`
 - uv worker resolution is configured with `exclude-newer = "1 week"`
-- `validate.ps1` fails if the installed pnpm or uv version does not support those controls
+- `validate.py` fails if the installed pnpm or uv version does not support those controls
 - Trivy runs from a repo-pinned digest image and must satisfy the same 7-day
   scanner release cooldown. Override only with
   `-AllowTrivyCooldownOverride` for an approved emergency.

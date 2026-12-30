@@ -15,7 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from starter_worker.config import WorkerConfig, load_config
-from starter_worker.db import JobStore, normalize_postgres_database_url
+from starter_worker.db import BackgroundJob, JobStore, normalize_postgres_database_url
 from starter_worker.main import (
     _log_job_claimed,
     _log_job_completed,
@@ -49,7 +49,12 @@ class WorkerTests(unittest.TestCase):
 
     def test_process_job_echo_returns_payload(self) -> None:
         result = process_job(
-            type("Job", (), {"job_type": "echo", "payload": {"message": "hello"}})()
+            BackgroundJob(
+                id="job-1",
+                job_type="echo",
+                payload={"message": "hello"},
+                attempt_count=1,
+            )
         )
 
         self.assertEqual(result["echo"], {"message": "hello"})
@@ -60,20 +65,18 @@ class WorkerTests(unittest.TestCase):
             "starter_worker.main.send_graph_mail", return_value="<sent@example.com>"
         ) as send_graph_mail:
             result = process_job(
-                type(
-                    "Job",
-                    (),
-                    {
-                        "job_type": "notification_delivery",
-                        "payload": {
-                            "notificationId": "notification-1",
-                            "recipientEmail": "user@example.com",
-                            "recipientName": "User",
-                            "subject": "Test",
-                            "bodyText": "Hello",
-                        },
+                BackgroundJob(
+                    id="job-1",
+                    job_type="notification_delivery",
+                    payload={
+                        "notificationId": "notification-1",
+                        "recipientEmail": "user@example.com",
+                        "recipientName": "User",
+                        "subject": "Test",
+                        "bodyText": "Hello",
                     },
-                )()
+                    attempt_count=1,
+                )
             )
 
         send_graph_mail.assert_called_once()
@@ -86,34 +89,30 @@ class WorkerTests(unittest.TestCase):
     def test_process_job_rejects_invalid_notification_payload(self) -> None:
         with self.assertRaises(ValueError):
             process_job(
-                type(
-                    "Job",
-                    (),
-                    {
-                        "job_type": "notification_delivery",
-                        "payload": {"notificationId": "notification-1"},
-                    },
-                )()
+                BackgroundJob(
+                    id="job-1",
+                    job_type="notification_delivery",
+                    payload={"notificationId": "notification-1"},
+                    attempt_count=1,
+                )
             )
 
     def test_process_job_rejects_unknown_notification_fields(self) -> None:
         with self.assertRaises(ValueError):
             process_job(
-                type(
-                    "Job",
-                    (),
-                    {
-                        "job_type": "notification_delivery",
-                        "payload": {
-                            "notificationId": "notification-1",
-                            "recipientEmail": "user@example.com",
-                            "recipientName": "User",
-                            "subject": "Test",
-                            "bodyText": "Hello",
-                            "unexpected": True,
-                        },
+                BackgroundJob(
+                    id="job-1",
+                    job_type="notification_delivery",
+                    payload={
+                        "notificationId": "notification-1",
+                        "recipientEmail": "user@example.com",
+                        "recipientName": "User",
+                        "subject": "Test",
+                        "bodyText": "Hello",
+                        "unexpected": True,
                     },
-                )()
+                    attempt_count=1,
+                )
             )
 
     def test_process_job_teams_delivery_sends_message(self) -> None:
@@ -121,21 +120,18 @@ class WorkerTests(unittest.TestCase):
             "starter_worker.main.send_teams_channel_message", return_value={"id": "graph-1"}
         ) as send_teams:
             result = process_job(
-                type(
-                    "Job",
-                    (),
-                    {
-                        "job_type": "teams_message_delivery",
-                        "id": "claimed-job-1",
-                        "payload": {
-                            "teamsOutboundMessageId": "outbound-1",
-                            "targetId": "target-1",
-                            "teamId": "team-1",
-                            "channelId": "channel-1",
-                            "content": "<p>hello</p>",
-                        },
+                BackgroundJob(
+                    id="claimed-job-1",
+                    job_type="teams_message_delivery",
+                    payload={
+                        "teamsOutboundMessageId": "outbound-1",
+                        "targetId": "target-1",
+                        "teamId": "team-1",
+                        "channelId": "channel-1",
+                        "content": "<p>hello</p>",
                     },
-                )()
+                    attempt_count=1,
+                )
             )
 
         send_teams.assert_called_once_with("claimed-job-1")
@@ -146,19 +142,17 @@ class WorkerTests(unittest.TestCase):
     def test_process_job_rejects_invalid_teams_payload(self) -> None:
         with self.assertRaises(ValueError):
             process_job(
-                type(
-                    "Job",
-                    (),
-                    {
-                        "job_type": "teams_message_delivery",
-                        "payload": {
-                            "teamsOutboundMessageId": "outbound-1",
-                            "teamId": "",
-                            "channelId": "channel-1",
-                            "content": "hello",
-                        },
+                BackgroundJob(
+                    id="job-1",
+                    job_type="teams_message_delivery",
+                    payload={
+                        "teamsOutboundMessageId": "outbound-1",
+                        "teamId": "",
+                        "channelId": "channel-1",
+                        "content": "hello",
                     },
-                )()
+                    attempt_count=1,
+                )
             )
 
     def test_process_job_rejects_bad_delivery_payloads_before_sending(self) -> None:
@@ -194,7 +188,12 @@ class WorkerTests(unittest.TestCase):
                     with self.subTest(job_type=job_type, payload=invalid):
                         with self.assertRaises(ValueError):
                             process_job(
-                                type("Job", (), {"job_type": job_type, "payload": invalid})()
+                                BackgroundJob(
+                                    id="job-1",
+                                    job_type=job_type,
+                                    payload=invalid,
+                                    attempt_count=1,
+                                )
                             )
             send_mail.assert_not_called()
             send_teams.assert_not_called()
@@ -729,11 +728,12 @@ class WorkerTests(unittest.TestCase):
             normalize_postgres_database_url("file:./dev.db")
 
     def test_worker_lifecycle_logs_use_structured_events(self) -> None:
-        job = type(
-            "Job",
-            (),
-            {"id": "job-1", "job_type": "noop", "attempt_count": 2},
-        )()
+        job = BackgroundJob(
+            id="job-1",
+            job_type="noop",
+            payload={},
+            attempt_count=2,
+        )
 
         error = RuntimeError("bad job")
         with patch("starter_worker.main.worker_logger") as worker_logger:
@@ -798,7 +798,9 @@ class WorkerTests(unittest.TestCase):
         )
 
     def _connect(self) -> psycopg.Connection[dict[str, Any]]:
-        return psycopg.connect(self.database_url, row_factory=dict_row, connect_timeout=10)
+        return psycopg.Connection[dict[str, Any]].connect(
+            self.database_url, row_factory=dict_row, connect_timeout=10
+        )
 
     def _drop_schema(self) -> None:
         with psycopg.connect(self.base_url, autocommit=True, connect_timeout=10) as connection:
@@ -817,7 +819,7 @@ class WorkerTests(unittest.TestCase):
         migrations = Path(__file__).resolve().parents[2] / "prisma/migrations"
         with self._connect() as connection:
             for migration in sorted(migrations.glob("*/migration.sql")):
-                connection.execute(migration.read_text(encoding="utf-8"))
+                connection.execute(migration.read_bytes())
             connection.execute("""INSERT INTO "User" (id, email, name, "authMethod", "updatedAt")
                 VALUES ('admin-1', 'admin@example.com', 'Admin', 'LOCAL', NOW())""")
 
