@@ -6,15 +6,15 @@ import {
   loginWithPassword,
   expectOnDashboard,
 } from "./helpers/auth";
+import { assistantLauncher } from "./helpers/assistant";
 import { seedLocalUser } from "./helpers/db";
 
 const endpoint = `${appBasePath}/api/assistant/conversations`;
 const selector = (page: Page) =>
   page.getByRole("combobox", { name: "Saved conversations" });
 async function open(page: Page) {
-  await page
-    .getByRole("button", { name: "Open assistant", exact: true })
-    .click();
+  const launcher = await assistantLauncher(page);
+  await launcher.click();
   await expect(selector(page)).toBeEnabled();
 }
 async function send(page: Page, text: string) {
