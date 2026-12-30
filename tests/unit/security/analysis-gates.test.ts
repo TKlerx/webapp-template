@@ -48,40 +48,6 @@ describe("analysis gates", () => {
     },
   );
 
-  it.each(["vulnerabilities", "unavailable"])(
-    "blocks production audit failures without an opt-in flag: %s",
-    (mode) => {
-      const result = spawnSync(
-        "pwsh",
-        [
-          "-NoProfile",
-          "-NonInteractive",
-          "-Command",
-          `
-      $tokens = $null; $errors = $null
-      $ast = [System.Management.Automation.Language.Parser]::ParseFile('${path.join(root, "validate.ps1").replaceAll("'", "''")}', [ref]$tokens, [ref]$errors)
-      if ($errors.Count) { throw $errors[0] }
-      $function = $ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -eq 'Test-ProductionDependencyAudit' }
-      Invoke-Expression $function.Extent.Text
-      $failures = @()
-      function Write-Step {}; function Write-Pass {}; function Write-Fail {}; function Write-Warn {}
-      function Get-AuditPackageStatuses { @() }
-      function Invoke-NativeCommandCaptured {
-        if ('${mode}' -eq 'unavailable') { throw 'audit tool unavailable' }
-        @{ ExitCode = 1; Output = @('{"metadata":{"vulnerabilities":{"total":1,"high":1,"moderate":0,"low":0,"critical":0}},"vulnerabilities":{"next":{}}}') }
-      }
-      Test-ProductionDependencyAudit
-      if ($failures -notcontains 'prod-audit') { throw 'Audit failure was advisory' }
-    `,
-        ],
-        { cwd: root, encoding: "utf8" },
-      );
-      expect(result.error).toBeUndefined();
-      expect(result.status, result.stdout + result.stderr).toBe(0);
-    },
-    15_000,
-  );
-
   it("rejects unsafe values, floating and misplaced promises, and body parser bypasses", async () => {
     const eslint = new ESLint({ cwd: root });
     const [result] = await eslint.lintText(
@@ -226,41 +192,22 @@ describe("analysis gates", () => {
     }
   }, 30_000);
 
-  it.each([
-    ["Typecheck - Python (mypy)", "all", "mypy"],
-    ["Tests - Python (pytest)", "test", "pytest"],
-    ["Format check (prettier)", "quality", "prettier"],
-    ["E2E Tests (playwright)", "full", "e2e"],
-  ])(
-    "fails when a required check is unavailable: %s",
-    (label, phase, failure) => {
-      // Execute the actual phase block with missing-tool responses, without running unrelated checks.
-      const result = spawnSync(
-        "pwsh",
-        [
-          "-NoProfile",
-          "-NonInteractive",
-          "-Command",
-          `
-      $tokens = $null; $errors = $null
-      $ast = [System.Management.Automation.Language.Parser]::ParseFile('${path.join(root, "validate.ps1").replaceAll("'", "''")}', [ref]$tokens, [ref]$errors)
-      if ($errors.Count) { throw $errors[0] }
-      $block = $ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.IfStatementAst] -and $_.Extent.Text.Contains('Write-Step "${label}"') }
-      if (@($block).Count -ne 1) { throw 'Expected one validation block' }
-      $Phase = '${phase}'; $failures = @()
-      function Write-Step {} ; function Write-Pass {}; function Write-Fail {}; function Write-Warn {}
-      function Invoke-NativeCommandCaptured { @{ ExitCode = 127; Output = @() } }
-      function Test-Path { $false }
-      function Test-HasPlaywrightSpecs { $false }
-      Invoke-Expression $block.Extent.Text
-      if ($failures -notcontains '${failure}') { throw 'Required check was skipped' }
-    `,
-        ],
-        { cwd: root, encoding: "utf8" },
-      );
-      expect(result.error).toBeUndefined();
-      expect(result.status, result.stdout + result.stderr).toBe(0);
-    },
-    15_000,
-  );
+  it("enforces the Python validation contract, including unavailable gates", () => {
+    const result = spawnSync(
+      "python",
+      [
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "scripts",
+        "-p",
+        "test_validate.py",
+      ],
+      { cwd: root, encoding: "utf8" },
+    );
+    expect(result.error).toBeUndefined();
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+  }, 60_000);
 });
