@@ -8,9 +8,8 @@ if (allowMissingEnv) args.shift();
 if (!allowMissingEnv && !existsSync(".env.docker")) {
   console.error("Missing .env.docker.");
   console.error(
-    "Create it from .env.docker.example, then run this command again:",
+    "Create .env.docker using the four-login example in docs/docker-setup.md, replace all placeholders, then retry.",
   );
-  console.error("  Copy-Item .env.docker.example .env.docker");
   process.exit(1);
 }
 

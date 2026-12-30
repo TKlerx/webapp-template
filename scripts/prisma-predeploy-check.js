@@ -27,7 +27,7 @@ if (prismaConfigPath) {
 
 const statusResult = spawnSync(
   process.execPath,
-  [path.join("scripts", "prisma-run.js"), ...prismaArgs],
+  [path.join("node_modules", "prisma", "build", "index.js"), ...prismaArgs],
   {
     cwd: repoRoot,
     env: process.env,

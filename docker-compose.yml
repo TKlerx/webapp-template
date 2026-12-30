@@ -39,8 +39,8 @@ x-common-env: &common-env
 
 x-app-env: &app-env
   <<: *common-env
-  APP_DATABASE_URL: ${APP_DATABASE_URL:-${DATABASE_URL:?Set APP_DATABASE_URL or DATABASE_URL in .env.docker or .env}}
-  DATABASE_URL: ${APP_DATABASE_URL:-${DATABASE_URL:?Set APP_DATABASE_URL or DATABASE_URL in .env.docker or .env}}
+  APP_DATABASE_URL: ${APP_DATABASE_URL:?Set APP_DATABASE_URL for production}
+  DATABASE_URL: ${APP_DATABASE_URL:?Set APP_DATABASE_URL for production}
   AZURE_AD_CLIENT_ID: ${AZURE_AD_CLIENT_ID:-}
   AZURE_AD_CLIENT_SECRET: ${AZURE_AD_CLIENT_SECRET:-}
   AZURE_AD_TENANT_ID: ${AZURE_AD_TENANT_ID:-}
@@ -65,16 +65,19 @@ x-app-env: &app-env
 
 x-migration-env: &migration-env
   <<: *common-env
-  DATABASE_URL: ${MIGRATION_DATABASE_URL:-${DATABASE_URL:?Set MIGRATION_DATABASE_URL or DATABASE_URL in .env.docker or .env}}
-  MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:-${DATABASE_URL:?Set MIGRATION_DATABASE_URL or DATABASE_URL in .env.docker or .env}}
+  DATABASE_URL: ${MIGRATION_DATABASE_URL:?Set MIGRATION_DATABASE_URL for production}
+  POSTGRES_ADMIN_DATABASE_URL: ${POSTGRES_ADMIN_DATABASE_URL:?Set POSTGRES_ADMIN_DATABASE_URL for provisioning}
+  APP_DATABASE_URL: ${APP_DATABASE_URL:?Set APP_DATABASE_URL for production}
+  WORKER_DATABASE_URL: ${WORKER_DATABASE_URL:?Set WORKER_DATABASE_URL for production}
+  MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:?Set MIGRATION_DATABASE_URL for production}
   INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:-admin@example.com}
   INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:?Set INITIAL_ADMIN_PASSWORD in .env.docker}
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.docker or .env}
 
 x-worker-env: &worker-env
   <<: *common-env
-  DATABASE_URL: ${WORKER_DATABASE_URL:-${DATABASE_URL:?Set WORKER_DATABASE_URL or DATABASE_URL in .env.docker or .env}}
-  WORKER_DATABASE_URL: ${WORKER_DATABASE_URL:-${DATABASE_URL:?Set WORKER_DATABASE_URL or DATABASE_URL in .env.docker or .env}}
+  DATABASE_URL: ${WORKER_DATABASE_URL:?Set WORKER_DATABASE_URL for production}
+  WORKER_DATABASE_URL: ${WORKER_DATABASE_URL:?Set WORKER_DATABASE_URL for production}
   AZURE_AD_CLIENT_ID: ${AZURE_AD_CLIENT_ID:-}
   AZURE_AD_CLIENT_SECRET: ${AZURE_AD_CLIENT_SECRET:-}
   AZURE_AD_TENANT_ID: ${AZURE_AD_TENANT_ID:-}
@@ -131,8 +134,7 @@ services:
       && case \"$$POSTGRES_PASSWORD\" in
       ''|starter) echo 'Docker Compose production flow requires POSTGRES_PASSWORD in .env.docker or .env to be set to a non-default secret.' >&2; exit 1 ;;
       esac
-      && node scripts/prisma-predeploy-check.js
-      && ./node_modules/.bin/prisma migrate deploy --config prisma.config.ts
+      && node scripts/postgres-deploy.mjs
       && node scripts/seed-initial-admin.mjs"
     depends_on:
       postgres:

@@ -140,6 +140,12 @@
 - [x] T040 Run `pnpm run specs:overview:update`
 - [x] T041 Update `CONTINUE.md` and append final implementation notes to `CONTINUE_LOG.md`
 
+## Append-only history (#80)
+
+- [x] T042 Exercise SC-006 and SC-007 with actual PostgreSQL logins in `tests/integration/audit-runtime.test.mjs` on fresh install and upgrade, including repeated reconciliation and unsafe grants.
+- [x] T043 Restrict parent changes and reconcile app and worker grants in the Compose and Azure migration paths before runtime rollout.
+- [x] T044 Document the ownership transition, run the disposable test in CI and retain the audit list and export coverage in `tests/e2e/audit-trail.spec.ts`.
+
 ## Dependencies & Execution Order
 
 - **Setup** has no dependencies.

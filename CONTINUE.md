@@ -8,6 +8,10 @@
 
 - Use `python validate.py full --plan` to inspect the gates and `partial` to rerun named checks. PowerShell and shell wrappers remain available. See [validation modes](specs/base/testing-and-quality.md#validation-modes).
 
+## 2026-12-30 — PostgreSQL audit history (#80)
+
+- Production now needs distinct database roles. Follow the [ownership transition](docs/runtime-credentials.md#postgresql-rollout) before upgrading a shared login. Referenced users and scopes cannot be hard-deleted or renumbered.
+
 ## 2026-12-06 — minimatch security update
 
 - Updated minimatch to `11.0.10` and SonarJS to `4.2.3`. Kept the Stryker override and removed the general minimatch override.
