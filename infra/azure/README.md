@@ -47,7 +47,7 @@ Secret exposure:
   that list empty when OpenTofu runs from inside the VNet.
 - App runtime: `app-database-url`, `betterauth-secret`; Entra sign-in secrets when `enable_microsoft_sso=true` or `enable_teams=true`. Teams-only secrets require `enable_teams=true`.
 - Worker runtime: `worker-database-url`; Graph mail secrets only when `enable_mail=true`; Teams worker secrets only when `enable_teams=true`.
-- Migration job: `migration-database-url`, `initial-admin-*`, plus `admin-database-url`, `app-database-url`, and `worker-database-url` for the one-time PostgreSQL role bootstrap path.
+- Migration job: `migration-database-url`, `initial-admin-*`, plus `admin-database-url`, `app-database-url`, and `worker-database-url`. On each deployment `scripts/postgres-deploy.mjs` provisions logins, runs Prisma, then reconciles [audit and business grants](../../docs/runtime-credentials.md#postgresql-rollout) as the migration owner before seeding or runtime rollout.
 - Optional mail and Teams secrets are not created or bound when their `enable_*` flag is false.
 - `secret_environment` must match `environment`, preventing production-labeled operator secrets from being planned into dev or staging.
 

@@ -9,6 +9,10 @@
 
 Reduce production-style runtime blast radius in the starter by separating credential ownership for the Next.js app, Python worker, migration/provisioning flow, and local development. The first slice introduces explicit database URL ownership, service-specific Compose env blocks, worker/app fallback behavior, integration-secret ownership docs, and lightweight validation for wrong-runtime exposure.
 
+## Append-only history (#80)
+
+Use the migration login for table ownership and post-deploy grants, not the bootstrap administrator. Replace blanket table defaults with explicit reconciliation after each migration. Reject unsafe role memberships and ownership rather than silently changing operators' role graphs. Restrictive foreign keys close indirect parent changes without rewriting rows. Keep single-login development separate; see the [production transition](../../docs/runtime-credentials.md#postgresql-rollout).
+
 ## Technical Context
 
 **Language/Version**: TypeScript 5.9 on Next.js 16 App Router, Python 3.12 worker, PowerShell validation

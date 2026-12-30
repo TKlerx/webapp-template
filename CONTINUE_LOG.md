@@ -2268,3 +2268,8 @@ Completed the outbound event producers, exponential retries, durable delivery at
 ## 2026-12-30 — Worker typing (#81)
 
 - Replaced strict mypy with locked ty checks on worker source and tests. Ruff enforces annotations; the one-week dependency cooldown is unchanged.
+
+## 2026-12-30 — PostgreSQL audit history (#80)
+
+- Production now needs distinct database roles. Follow the [ownership transition](docs/runtime-credentials.md#postgresql-rollout) before upgrading a shared login. Referenced users and scopes cannot be hard-deleted or renumbered.
+- Azure and Compose reconcile runtime permissions after migration. `node --test tests/integration/audit-runtime.test.mjs` verifies fresh and upgraded PostgreSQL with actual logins.

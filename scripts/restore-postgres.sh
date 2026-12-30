@@ -9,6 +9,7 @@ BACKUP_FILE="${BACKUP_FILE:-${1:-}}"
 RESTORE_CONFIRM="${RESTORE_CONFIRM:-}"
 SKIP_PRE_RESTORE_BACKUP="${SKIP_PRE_RESTORE_BACKUP:-false}"
 RESTORE_RESTART_SERVICES="${RESTORE_RESTART_SERVICES:-true}"
+RESTORE_LEGACY="${RESTORE_LEGACY:-false}"
 
 step() {
   printf '\n=== %s ===\n' "$1"
@@ -57,6 +58,11 @@ if [ "$RESTORE_CONFIRM" != "restore" ]; then
   exit 1
 fi
 
+case "$RESTORE_LEGACY" in
+  true|false) ;;
+  *) fail "RESTORE_LEGACY must be true or false" ;;
+esac
+
 exec 3< "$BACKUP_FILE"
 
 if [ "$SKIP_PRE_RESTORE_BACKUP" != "true" ]; then
@@ -69,20 +75,24 @@ fi
 step "Stop runtime services"
 node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" stop app worker
 
+step "Provision database logins before restoring ownership and grants"
+owner="$(node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" run --rm -T --entrypoint node migrate scripts/postgres-provision-roles.mjs --restore-owner)"
+set --
+if [ "$RESTORE_LEGACY" = "true" ]; then
+  [ -n "$owner" ] || fail "Missing migration role for legacy restore"
+  # Create application objects directly as the migrator, not the old shared
+  # login. Reconciliation below installs the current runtime grants.
+  set -- --no-owner --no-acl "--role=$owner"
+fi
+
 step "Restore PostgreSQL dump"
 node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" exec -T "$POSTGRES_SERVICE" \
-  sh -c 'exec pg_restore --single-transaction --clean --if-exists --no-owner -U "${1:-$POSTGRES_USER}" -d "${2:-$POSTGRES_DB}"' \
-  sh "${POSTGRES_USER:-}" "${POSTGRES_DB:-}" <&3
+  sh -c 'user=${1:-$POSTGRES_USER}; db=${2:-$POSTGRES_DB}; shift 2; exec pg_restore --single-transaction --clean --if-exists -U "$user" -d "$db" "$@"' \
+  sh "${POSTGRES_USER:-}" "${POSTGRES_DB:-}" "$@" <&3
 exec 3<&-
 
-step "Prisma pre-deploy verification"
-node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" run --rm --entrypoint sh migrate -lc "node scripts/prisma-predeploy-check.js"
-
-step "Prisma migrate deploy"
-node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" run --rm --entrypoint ./node_modules/.bin/prisma migrate migrate deploy --config prisma.config.ts
-
-step "Seed initial admin if needed"
-node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" run --rm --entrypoint sh migrate -lc "node scripts/seed-initial-admin.mjs"
+step "Verify, migrate, reconcile PostgreSQL grants and seed"
+node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" run --rm migrate
 
 if [ "$RESTORE_RESTART_SERVICES" = "true" ]; then
   step "Restart app + worker"
