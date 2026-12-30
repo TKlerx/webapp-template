@@ -57,7 +57,7 @@ Coverage focus:
 
 ```mermaid
 flowchart TD
-    Start[validate.ps1]
+    Start[validate.py]
     Typecheck[Typecheck]
     Lint[Lint]
     Duplication[Duplication]
@@ -83,17 +83,25 @@ flowchart TD
 
 ## Validation Modes
 
+`python validate.py` defaults to `all`. `quick` checks TypeScript and runs
+`uv run --locked ty check src tests` followed by Ruff annotation checks
+in `worker`. The same pair of checks is required
+in `all`, `commit` and CI's `full` phase. See the [worker guide](../../worker/README.md)
+for strictness differences and Ruff annotation checks.
+`partial CHECK...` runs only named checks, once in request order.
+`--list` shows names, `--plan` previews without executing, and `--json` reserves
+stdout for one report. Unknown selections fail before execution (exit 2).
+Required checks fail closed and independent checks continue (exit 1 on failure).
+`full` includes `quick` and `all`, but not continuity or commit/push actions.
+
 ### `all`
 
-Fast default validation:
-
-- typecheck
-- lint
-- duplication
-- semgrep
-- UTF-8 validation
-- dependency cooldown support validation
-- unit tests
+Run the secret scan, `quick`, `quality` and `test`, in that order. `quality`
+includes input validation, lint and formatting, architecture and duplication,
+Python and Go quality, Semgrep, runtime credentials, logging, UTF-8, dependency
+cooldowns, template provenance, specifications and OpenTofu. `test` runs the
+worker and application suites. Use `python validate.py all --plan` to see the
+exact check names without starting tools or services.
 
 ### `full`
 

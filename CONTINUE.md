@@ -1,5 +1,13 @@
 # Continue
 
+## 2026-12-30 — Worker typing (#81)
+
+- Run `python validate.py partial ty` for worker type and annotation checks. See the [worker guide](worker/README.md) for strictness differences.
+
+## 2026-12-30 — Python validation runner
+
+- Use `python validate.py full --plan` to inspect the gates and `partial` to rerun named checks. PowerShell and shell wrappers remain available. See [validation modes](specs/base/testing-and-quality.md#validation-modes).
+
 ## 2026-12-30 — PostgreSQL audit history (#80)
 
 - Production now needs distinct database roles. Follow the [ownership transition](docs/runtime-credentials.md#postgresql-rollout) before upgrading a shared login. Referenced users and scopes cannot be hard-deleted or renumbered.

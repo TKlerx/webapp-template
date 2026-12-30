@@ -2261,6 +2261,14 @@ Completed the outbound event producers, exponential retries, durable delivery at
 
 - Updated minimatch to `11.0.10` and SonarJS to `4.2.3`. Kept the Stryker override and removed the general minimatch override.
 
+## 2026-12-30 — Python validation runner
+
+- Moved the validation phases and runtime credential documentation checks to Python. Added named check selection, plan previews and JSON reports. The Docker supply-chain audit still requires PowerShell.
+
+## 2026-12-30 — Worker typing (#81)
+
+- Replaced strict mypy with locked ty checks on worker source and tests. Ruff enforces annotations; the one-week dependency cooldown is unchanged.
+
 ## 2026-12-30 — PostgreSQL audit history (#80)
 
 - Production now needs distinct database roles. Follow the [ownership transition](docs/runtime-credentials.md#postgresql-rollout) before upgrading a shared login. Referenced users and scopes cannot be hard-deleted or renumbered.

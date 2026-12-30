@@ -328,8 +328,10 @@ def _extract_notification_reference(
 ) -> str | None:
     for candidate in [subject, body_preview, body_content, in_reply_to, *reference_ids]:
         match = NOTIFICATION_REFERENCE_PATTERN.search(candidate or "")
-        if match and match.group(1):
-            return match.group(1)
+        if match:
+            reference = match.group(1)
+            if isinstance(reference, str):
+                return reference
     return None
 
 
