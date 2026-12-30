@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import {
+  readFileSync,
+  readdirSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  copyFileSync,
+} from "node:fs";
+import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
 import { Client } from "pg";
@@ -44,6 +53,7 @@ async function fixture(t, entry = provision) {
   };
   const env = {
     ...process.env,
+    DOTENV_CONFIG_PATH: "tests/unused-audit-fixture",
     POSTGRES_ADMIN_DATABASE_URL: url("postgres", password),
     APP_DATABASE_URL: url("audit_app"),
     WORKER_DATABASE_URL: url("audit_worker"),
@@ -68,6 +78,7 @@ async function fixture(t, entry = provision) {
   }
   const node = (...args) =>
     execFileSync(process.execPath, args, { env, stdio: "pipe" });
+  if (!entry) return { admin, env, node, id, connect };
   node(entry);
   return {
     node,
@@ -182,3 +193,192 @@ test("upgrade and repeated provisioning preserve pre-existing events and remove 
   );
   assert.throws(() => db.node(provision, "--reconcile"), /ownership/i);
 });
+
+// Exercise the real shell entry points without binding any developer Compose
+// project. Dispatch database commands only to this fixture's container.
+function shellFixture(t) {
+  const cwd = mkdtempSync(resolve(".audit-test-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  mkdirSync(`${cwd}/scripts`);
+  for (const file of ["deploy.sh", "restore-postgres.sh", "backup-postgres.sh"])
+    copyFileSync(`scripts/${file}`, `${cwd}/scripts/${file}`);
+  copyFileSync(
+    "tests/integration/audit-compose.fixture.mjs",
+    `${cwd}/scripts/docker-compose.mjs`,
+  );
+  return cwd;
+}
+
+test("failed predeploy stops before backup retention and CLI publication", (t) => {
+  const cwd = shellFixture(t);
+  assert.throws(
+    () =>
+      execFileSync("sh", ["scripts/deploy.sh"], {
+        cwd,
+        env: {
+          ...process.env,
+          AUDIT_TEST_CONTAINER: "",
+          BACKUP_DIR: "./backups",
+          APP_VERSION: "test",
+          CLI_RELEASES_BUILD_DURING_DEPLOY: "false",
+          CLI_RELEASES_SOURCE_DIR: "",
+        },
+        stdio: "pipe",
+      }),
+    (error) => {
+      assert.match(error.message, /fixture rejected predeploy/);
+      assert.doesNotMatch(
+        error.stdout.toString(),
+        /CLI release artifacts|Pre-deploy PostgreSQL backup/,
+      );
+      return true;
+    },
+  );
+  const calls = readFileSync(`${cwd}/calls`, "utf8");
+  assert.match(
+    calls,
+    /run --rm --entrypoint node migrate scripts\/prisma-predeploy-check.js/,
+  );
+  assert.doesNotMatch(calls, /pg_dump/);
+});
+
+test("Compose setup points to a complete four-login example", (t) => {
+  const cwd = shellFixture(t);
+  assert.throws(
+    () =>
+      execFileSync(
+        process.execPath,
+        [resolve("scripts/docker-compose.mjs"), "config", "--quiet"],
+        { cwd, stdio: "pipe" },
+      ),
+    /docs\/docker-setup.md/,
+  );
+  const text = readFileSync("docs/docker-setup.md", "utf8").replaceAll(
+    "\r",
+    "",
+  );
+  const sample = text.split("```dotenv\n")[1].split("```")[0];
+  const settings = Object.fromEntries(
+    sample
+      .trim()
+      .split("\n")
+      .map((line) => line.split("=")),
+  );
+  copyFileSync("docker-compose.yml", `${cwd}/docker-compose.yml`);
+  const { services } = JSON.parse(
+    execFileSync(
+      "docker",
+      [
+        "compose",
+        "-p",
+        "auditsetup",
+        "-f",
+        "docker-compose.yml",
+        "config",
+        "--format",
+        "json",
+      ],
+      {
+        cwd,
+        env: { ...process.env, ...settings, COMPOSE_DISABLE_ENV_FILE: "1" },
+        encoding: "utf8",
+      },
+    ),
+  );
+  const migration = services.migrate.environment;
+  const urls = ["POSTGRES_ADMIN", "MIGRATION", "APP", "WORKER"].map(
+    (name) => new URL(migration[`${name}_DATABASE_URL`]),
+  );
+  assert.equal(new Set(urls.map((url) => url.username)).size, 4);
+  assert.equal(new Set(urls.map((url) => url.password)).size, 4);
+  for (const url of urls)
+    assert.equal(
+      `${url.host}${url.pathname}`,
+      `postgres:5432/${settings.POSTGRES_DB}`,
+    );
+  assert.equal(urls[0].username, settings.POSTGRES_USER);
+  assert.equal(urls[0].password, settings.POSTGRES_PASSWORD);
+  assert.equal(
+    services.app.environment.DATABASE_URL,
+    settings.APP_DATABASE_URL,
+  );
+  assert.equal(
+    services.worker.environment.DATABASE_URL,
+    settings.WORKER_DATABASE_URL,
+  );
+  assert.match(services.migrate.command.join(" "), /postgres-deploy.mjs/);
+  for (const runtime of [services.app, services.worker]) {
+    assert.equal(
+      runtime.depends_on.migrate.condition,
+      "service_completed_successfully",
+    );
+    assert.equal(runtime.environment.POSTGRES_ADMIN_DATABASE_URL, undefined);
+    assert.equal(runtime.environment.MIGRATION_DATABASE_URL, undefined);
+  }
+});
+
+for (const legacy of [false, true]) {
+  test(`restore ${legacy ? "legacy shared-owner" : "split-role"} archive on a fresh PostgreSQL cluster`, async (t) => {
+    const cwd = shellFixture(t);
+    const source = await fixture(t, null);
+    if (legacy) {
+      source.env.MIGRATION_DATABASE_URL =
+        source.env.POSTGRES_ADMIN_DATABASE_URL;
+      source.node(
+        "node_modules/prisma/build/index.js",
+        "migrate",
+        "deploy",
+        "--config",
+        "prisma.config.ts",
+      );
+    } else source.node("scripts/postgres-deploy.mjs");
+    await source.admin.query(insert, ["restored", null, null]);
+    const dump = execFileSync("docker", [
+      "exec",
+      source.id,
+      "pg_dump",
+      "-U",
+      "postgres",
+      "-Fc",
+      "audit_test",
+    ]);
+    writeFileSync(`${cwd}/test.dump`, dump);
+    const target = await fixture(t, null);
+    execFileSync("sh", ["scripts/restore-postgres.sh", "test.dump"], {
+      cwd,
+      stdio: "pipe",
+      env: {
+        ...target.env,
+        AUDIT_TEST_ROOT: process.cwd(),
+        AUDIT_TEST_CONTAINER: target.id,
+        RESTORE_CONFIRM: "restore",
+        RESTORE_LEGACY: String(legacy),
+        SKIP_PRE_RESTORE_BACKUP: "true",
+        RESTORE_RESTART_SERVICES: "false",
+        POSTGRES_USER: "postgres",
+        POSTGRES_DB: "audit_test",
+        BACKUP_FILE: "",
+        INITIAL_ADMIN_EMAIL: "test@example.org",
+        INITIAL_ADMIN_PASSWORD: `Aa1${randomUUID()}`,
+      },
+    });
+    const app = await target.connect(target.env.APP_DATABASE_URL);
+    assert.equal(
+      (await app.query(`SELECT id FROM "AuditEntry" WHERE id='restored'`))
+        .rowCount,
+      1,
+    );
+    assert.equal(
+      (
+        await app.query(
+          `SELECT tableowner FROM pg_tables WHERE tablename='AuditEntry'`,
+        )
+      ).rows[0].tableowner,
+      "audit_owner",
+    );
+    await assert.rejects(app.query('DELETE FROM "AuditEntry"'), {
+      code: "42501",
+    });
+    assert.equal((await app.query('SELECT id FROM "User"')).rowCount, 1);
+  });
+}

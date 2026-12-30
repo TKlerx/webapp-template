@@ -201,6 +201,10 @@ async function main() {
     if (post) await reconcile(client, roles);
     else await bootstrap(client, roles);
     await client.query("commit");
+    if (process.argv.includes("--restore-owner")) {
+      process.stdout.write(roles.migration.username);
+      return;
+    }
     console.log(
       post ? "PostgreSQL grants reconciled." : "PostgreSQL logins provisioned.",
     );

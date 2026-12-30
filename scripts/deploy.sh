@@ -33,6 +33,9 @@ node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" build a
 step "Start PostgreSQL"
 node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" up -d --wait postgres
 
+step "Check migration status before backup retention and CLI publication"
+node ./scripts/docker-compose.mjs --allow-missing-env -f "$COMPOSE_FILE" run --rm --entrypoint node migrate scripts/prisma-predeploy-check.js
+
 step "Pre-deploy PostgreSQL backup"
 BACKUP_KEEP_COUNT="${BACKUP_KEEP_COUNT:-5}" sh ./scripts/backup-postgres.sh
 
