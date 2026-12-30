@@ -68,12 +68,8 @@ describe("validate workflow fixtures", () => {
     const pkg = JSON.parse(fs.readFileSync("package.json", "utf8")) as {
       scripts: Record<string, string>;
     };
-    expect(pkg.scripts.validate).toBe(
-      "pwsh -NoProfile -ExecutionPolicy Bypass -File validate.ps1 all",
-    );
-    expect(pkg.scripts["validate:full"]).toBe(
-      "pwsh -NoProfile -ExecutionPolicy Bypass -File validate.ps1 full",
-    );
+    expect(pkg.scripts.validate).toBe("python validate.py all");
+    expect(pkg.scripts["validate:full"]).toBe("python validate.py full");
     expect(workflow).toContain("run: pnpm run validate:full");
     expect(workflow).toContain("uv sync --all-groups --locked");
   });

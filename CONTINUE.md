@@ -1,5 +1,9 @@
 # Continue
 
+## 2026-12-30 — Python validation runner
+
+- Use `python validate.py full --plan` to inspect the gates and `partial` to rerun named checks. PowerShell and shell wrappers remain available. See [validation modes](specs/base/testing-and-quality.md#validation-modes).
+
 ## 2026-12-06 — minimatch security update
 
 - Updated minimatch to `11.0.10` and SonarJS to `4.2.3`. Kept the Stryker override and removed the general minimatch override.
