@@ -237,6 +237,9 @@ def check(name, mode):
         run("pnpm", "run", SCRIPTS[name], env={**os.environ, "PYTHONUTF8": "1"})
     elif name == "ty":
         run("uv", "run", "--locked", "ty", "check", "src", "tests", cwd=worker)
+        # ty checks untyped bodies but does not require signatures in quick mode.
+        run("uv", "run", "--locked", "ruff", "check", "--select", "ANN", "--ignore", "ANN401",
+            "src", "tests", cwd=worker)
     elif name == "pytest":
         run("uv", "run", name, "--version", cwd=worker)
         run("uv", "run", name, "-x", "--tb=short", "-q", cwd=worker)

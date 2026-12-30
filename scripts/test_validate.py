@@ -77,6 +77,22 @@ class Validation(unittest.TestCase):
                 self.assertEqual(result["status"], "failed")
                 self.assertEqual(result["error"], str(error))
 
+    def test_quick_rejects_missing_annotations_when_ty_passes(self):
+        import validate
+
+        def gate(*args, cwd=None, **kwargs):
+            if "ruff" in args:
+                self.assertEqual(cwd, ROOT / "worker")
+                self.assertEqual(args, ("uv", "run", "--locked", "ruff", "check", "--select",
+                                        "ANN", "--ignore", "ANN401", "src", "tests"))
+                raise RuntimeError("ANN001 missing parameter annotation")
+
+        with patch.object(validate, "run", side_effect=gate):
+            results = validate.execute("quick", validate.PHASES["quick"])
+        self.assertEqual(results[0]["status"], "passed")
+        self.assertEqual(results[1]["status"], "failed")
+        self.assertIn("ANN001", results[1]["error"])
+
     def test_missing_tools_block(self):
         import validate
         with patch.object(validate.shutil, "which", return_value=None):
