@@ -45,15 +45,13 @@ test("locale switcher reloads the app with the selected language", async ({
   const german = page.getByRole("menuitem", { name: "Deutsch", exact: true });
   for (const key of ["Enter", "Space", "ArrowRight"]) {
     await test.step(`${key} opens the language menu and moves focus into it`, async () => {
-      await expect(async () => {
-        if ((await trigger.getAttribute("aria-expanded")) === "false") {
-          await trigger.press("Enter");
-        }
-        await expect(trigger).toHaveAttribute("aria-expanded", "true", {
-          timeout: 500,
-        });
-      }).toPass({ timeout: 10_000 });
-      await languageMenu.press(key);
+      await trigger.press("Enter");
+      await expect(trigger).toHaveAttribute("aria-expanded", "true");
+      // Mantine moves focus into the account menu after it expands.
+      await expect(accountMenu.locator(":focus")).toHaveCount(1);
+      await page.keyboard.press("e");
+      await expect(languageMenu).toBeFocused();
+      await page.keyboard.press(key);
       await expect(english).toBeFocused();
       await page.keyboard.press("ArrowDown");
       await expect(german).toBeFocused();
