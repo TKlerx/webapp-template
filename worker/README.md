@@ -24,6 +24,21 @@ PostgreSQL is the only supported database. Start it with `pnpm run db:up` from t
 
 Tests use isolated schemas in a dedicated PostgreSQL database. Provision it from the repository root with `node scripts/ensure-e2e-db.mjs`, then run `uv run pytest` from `worker/`. `TEST_DATABASE_URL` can override the test connection; its database name must end in `_test`. Tests never reset the ordinary development database.
 
+## Type checking and linting
+
+Run both checks from `worker/` after `uv sync --locked`:
+
+```powershell
+uv run --locked ty check src tests
+uv run --locked ruff check src tests
+```
+
+The dev lock selects stable ty releases under the same one-week uv cooldown as other packages. ty targets Python 3.12 and checks function bodies even without annotations. Following [Astral's migration guide](https://docs.astral.sh/ty/coming-from-mypy-or-pyright/#stricter-checking-with-ty), we make dynamic decorator returns, missing generic arguments, possibly unresolved references and unsound returns errors. We also enable strict equality semantics and reject unsupported dynamic bases, redundant casts and conditions, and unused ignore comments.
+
+Ruff's `ANN` rules require parameter and return annotations in production and tests. Explicit `Any` remains allowed (`ANN401`), as under strict mypy, for boundaries such as logging and database adapters. `PYI` with lint preview extends type-hint checks to Python files, including `PYI033`.
+
+This is not exact parity with `mypy --strict`: ty has no direct equivalent for rejecting calls to untyped functions (`no-untyped-call`) or forbidding implicit re-exports in runtime modules (`--no-implicit-reexport`). Review third-party call signatures and public exports explicitly.
+
 ## Reliability Settings
 
 - `WORKER_DATABASE_URL` preferred worker database URL

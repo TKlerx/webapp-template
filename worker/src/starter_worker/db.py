@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -262,7 +263,7 @@ class JobStore:
 
     def find_notification_by_provider_message_id(
         self, provider_message_ids: list[str]
-    ) -> dict[str, object] | None:
+    ) -> Mapping[str, object] | None:
         if not provider_message_ids:
             return None
 

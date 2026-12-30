@@ -142,7 +142,7 @@ the Prisma client and run `uv sync --all-groups --locked` in `worker` first.
 ```sh
 python validate.py --list
 python validate.py quick
-python validate.py partial typecheck mypy
+python validate.py partial typecheck ty
 python validate.py full --plan --json
 python validate.py precommit
 python validate.py prepush

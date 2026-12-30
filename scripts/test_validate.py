@@ -28,10 +28,10 @@ class Validation(unittest.TestCase):
         quality = ("input-validation lint prettier architecture duplication python-quality "
                    "cli-quality semgrep runtime-credentials logging-guard utf8 dependency-cooldown "
                    "template-provenance spec-overview spec-workflow opentofu").split()
-        base = ["secret-scan", "typecheck", "mypy", *quality, "pytest", "tests"]
+        base = ["secret-scan", "typecheck", "ty", *quality, "pytest", "tests"]
         audits = ["supply-chain-audit", "prod-audit", "uv-audit"]
         self.assertEqual(plan(), base)
-        self.assertEqual(plan("quick"), ["typecheck", "mypy"])
+        self.assertEqual(plan("quick"), ["typecheck", "ty"])
         self.assertEqual(plan("full"), [*base, *audits, "e2e"])
         self.assertEqual(plan("commit"), [*base, "continuity", *audits, "commit-push"])
         self.assertEqual(plan("precommit"), ["secret-scan", "typecheck", "architecture", "duplication"])
@@ -67,10 +67,20 @@ class Validation(unittest.TestCase):
                 (feature / name).touch()
             self.assertEqual(validate.execute("partial", ["spec-workflow"])[0]["status"], "passed")
 
+    def test_worker_type_gate(self):
+        import validate
+        for error in (FileNotFoundError("ty missing"), RuntimeError("type error")):
+            with self.subTest(error=error), patch.object(validate, "run", side_effect=error) as run:
+                result = validate.execute("quick", ["ty"])[0]
+                run.assert_called_once_with("uv", "run", "--locked", "ty", "check", "src", "tests",
+                                            cwd=ROOT / "worker")
+                self.assertEqual(result["status"], "failed")
+                self.assertEqual(result["error"], str(error))
+
     def test_missing_tools_block(self):
         import validate
         with patch.object(validate.shutil, "which", return_value=None):
-            results = validate.execute("partial", ["mypy", "pytest", "prettier", "e2e", "prod-audit"])
+            results = validate.execute("partial", ["ty", "pytest", "prettier", "e2e", "prod-audit"])
             self.assertEqual([r["status"] for r in results], ["failed"] * 5)
 
     def test_audit_failure_blocks(self):

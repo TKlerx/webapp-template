@@ -2264,3 +2264,7 @@ Completed the outbound event producers, exponential retries, durable delivery at
 ## 2026-12-30 — Python validation runner
 
 - Moved the validation phases and runtime credential documentation checks to Python. Added named check selection, plan previews and JSON reports. The Docker supply-chain audit still requires PowerShell.
+
+## 2026-12-30 — Worker typing (#81)
+
+- Replaced strict mypy with locked ty checks on worker source and tests. Ruff enforces annotations; the one-week dependency cooldown is unchanged.
